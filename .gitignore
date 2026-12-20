@@ -228,3 +228,6 @@ drafts/
 snapshots/
 out/
 inbox/
+
+# explorer UI is source, not mkdocs output
+!/site
