@@ -1,0 +1,42 @@
+# Works with `podman compose` as well.
+services:
+  pipeline:
+    build: .
+    env_file: .env
+    command: uvicorn ngont.api:app --host 0.0.0.0 --port 8000
+    ports: ["8000:8000"]
+    volumes: ["./release:/app/release", "./mappings:/app/mappings", "./drafts:/app/drafts", "./.cache:/app/.cache"]
+    depends_on: [docling]
+
+  redis:
+    image: docker.io/library/redis:7-alpine
+
+  docling:                                  # API: enqueues conversion jobs
+    image: quay.io/docling-project/docling-serve
+    environment:
+      DOCLING_SERVE_ENG_KIND: rq
+      DOCLING_SERVE_ENG_RQ_REDIS_URL: redis://redis:6379/0
+    ports: ["5001:5001"]
+    depends_on: [redis]
+
+  docling-worker:                           # scale with: podman compose up -d --scale docling-worker=4
+    image: quay.io/docling-project/docling-serve
+    command: docling-serve rq-worker
+    environment:
+      DOCLING_SERVE_ENG_KIND: rq
+      DOCLING_SERVE_ENG_RQ_REDIS_URL: redis://redis:6379/0
+    depends_on: [redis]
+
+  fuseki:
+    image: docker.io/stain/jena-fuseki      # community image of Apache Jena Fuseki
+    environment: ["ADMIN_PASSWORD=change-me"]
+    ports: ["3030:3030"]
+    volumes: ["./release:/staging:ro"]
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n
+    ports: ["5678:5678"]
+    volumes: ["n8n_data:/home/node/.n8n"]
+
+volumes:
+  n8n_data: {}

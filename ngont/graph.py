@@ -1,0 +1,103 @@
+"""Facts -> quads. One named graph per SOP version; provenance in the registry graph.
+
+Fact IRIs are content-addressed (doc + class + normalized text), so the same fact keeps
+the same IRI across versions and version-to-version diffs are meaningful.
+"""
+import hashlib
+from datetime import datetime, timezone
+
+from pyoxigraph import Literal, NamedNode, Quad
+
+from ngont.config import settings
+
+RDF_TYPE = NamedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#type")
+XSD = "http://www.w3.org/2001/XMLSchema#"
+PROV = "http://www.w3.org/ns/prov#"
+NGONT = "https://w3id.org/ngont/"
+CLASSES = {"step": "Step", "term": "Term", "role": "Role"}
+
+
+def sop(local: str) -> NamedNode:
+    return NamedNode(settings.sop + local)
+
+
+def prov(local: str) -> NamedNode:
+    return NamedNode(PROV + local)
+
+
+def ng(local: str) -> NamedNode:
+    return NamedNode(NGONT + local)
+
+
+def graph_iri(doc_id: str, version: str) -> NamedNode:
+    return NamedNode(f"{settings.graph_base}{doc_id}/v{version}")
+
+
+def norm(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def fact_iri(doc_id: str, cls: str, text: str) -> NamedNode:
+    h = hashlib.sha256(f"{doc_id}|{cls}|{norm(text)}".encode()).hexdigest()[:10]
+    return sop(f"{doc_id}-{h}")
+
+
+def term_iri(label: str) -> NamedNode:
+    return sop("".join(w.capitalize() for w in norm(label).split()))
+
+
+def facts_to_quads(facts: list[dict], doc_id: str, version: str) -> list[Quad]:
+    g = graph_iri(doc_id, version)
+    quads: list[Quad] = []
+    by_section: dict[str, list[dict]] = {}
+    for f in facts:
+        by_section.setdefault(f["section"], []).append(f)
+
+    for section, fs in by_section.items():
+        codes = [f["text"].split()[-1] for f in fs if f["class"] == "denial_code"]
+        terms = [term_iri(f["text"]) for f in fs if f["class"] == "term"]
+        for f in fs:
+            cls = CLASSES.get(f["class"])
+            if not cls:
+                continue
+            a, b = f["span"]
+            span = f"{doc_id} v{version} §{section} chars {a}-{b}"
+            s = term_iri(f["text"]) if cls == "Term" else fact_iri(doc_id, f["class"], f["text"])
+            quads.append(Quad(s, RDF_TYPE, sop(cls), g))
+            if cls == "Step":
+                quads.append(Quad(s, sop("text"), Literal(f["text"]), g))
+                if "requires_auth" in f.get("attrs", {}):
+                    flag = str(f["attrs"]["requires_auth"]).lower() == "true"
+                    quads.append(Quad(s, sop("requires_auth"),
+                                      Literal("true" if flag else "false", datatype=NamedNode(XSD + "boolean")), g))
+                for c in codes:
+                    quads.append(Quad(s, sop("cites_code"), Literal(c), g))
+                for t in terms:
+                    quads.append(Quad(s, sop("mentions"), t, g))
+            else:
+                quads.append(Quad(s, sop("label"), Literal(f["text"]), g))
+            quads.append(Quad(s, sop("source_span"), Literal(span), g))
+    return quads
+
+
+def provenance_quads(doc_id: str, version: str, *, source: str, sha256: str, model: str,
+                     prompt: str, status: str = "draft", when: datetime | None = None) -> list[Quad]:
+    """PROV-O record for one SOP version, in the registry graph."""
+    when = when or datetime.now(timezone.utc)
+    g, reg = graph_iri(doc_id, version), NamedNode(settings.registry)
+    run = NamedNode(f"{settings.base}run/{doc_id}/v{version}/{when:%Y%m%dT%H%M%SZ}")
+    src = NamedNode(f"urn:sha256:{sha256}")
+    ts = Literal(when.isoformat(), datatype=NamedNode(XSD + "dateTime"))
+    return [
+        Quad(g, RDF_TYPE, prov("Entity"), reg),
+        Quad(g, prov("wasDerivedFrom"), src, reg),
+        Quad(g, prov("wasGeneratedBy"), run, reg),
+        Quad(g, prov("generatedAtTime"), ts, reg),
+        Quad(g, ng("docId"), Literal(doc_id), reg),
+        Quad(g, ng("version"), Literal(version), reg),
+        Quad(g, ng("status"), Literal(status), reg),
+        Quad(src, ng("location"), Literal(source), reg),
+        Quad(run, RDF_TYPE, prov("Activity"), reg),
+        Quad(run, ng("model"), Literal(model), reg),
+        Quad(run, ng("promptVersion"), Literal(prompt), reg),
+    ]

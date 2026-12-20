@@ -1,0 +1,11 @@
+# curie_map:
+#   sop: https://payer.example/sop/
+#   db: https://payer.example/db/
+#   skos: http://www.w3.org/2004/02/skos/core#
+#   semapv: https://w3id.org/semapv/vocab/
+# mapping_set_id: https://payer.example/mappings/claims.sssom.tsv
+# license: https://payer.example/internal-use
+# Sample rows. Table and column names are placeholders.
+subject_id	predicate_id	object_id	mapping_justification	confidence	reviewer_label
+sop:PriorAuthorizationNumber	skos:exactMatch	db:oracle/UM_AUTH.AUTH_ID	semapv:LexicalMatching	0.92	policy.owner
+sop:AuthExpirationDate	skos:exactMatch	db:oracle/UM_AUTH.AUTH_EXPIRY_DT	semapv:LexicalMatching	0.88	policy.owner

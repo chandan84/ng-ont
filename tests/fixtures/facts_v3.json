@@ -1,0 +1,11 @@
+[
+  {"class": "step", "text": "Obtain prior authorization before scheduling an outpatient MRI",
+   "attrs": {"requires_auth": "true"}, "span": [8, 70],
+   "doc": "SOP-PA-003", "version": "3", "section": "4. Procedure"},
+  {"class": "denial_code", "text": "CARC 197", "attrs": {}, "span": [125, 133],
+   "doc": "SOP-PA-003", "version": "3", "section": "4. Procedure"},
+  {"class": "term", "text": "prior authorization number", "attrs": {}, "span": [150, 176],
+   "doc": "SOP-PA-003", "version": "3", "section": "4. Procedure"},
+  {"class": "role", "text": "UM nurse reviewer", "attrs": {}, "span": [190, 207],
+   "doc": "SOP-PA-003", "version": "3", "section": "4. Procedure"}
+]

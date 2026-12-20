@@ -1,0 +1,7 @@
+PREFIX sop: <https://payer.example/sop/>
+SELECT ?step ?text ?span WHERE {
+  ?step a sop:Step ;
+        sop:requires_auth true ;
+        sop:text ?text ;
+        sop:source_span ?span .
+}

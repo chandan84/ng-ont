@@ -1,0 +1,42 @@
+"""Template XLSX/CSV -> facts. Exact and repeatable: no LLM."""
+import pandas as pd
+
+TEMPLATES = {
+    "step-table-v2": {
+        "sheet": "Steps",
+        "columns": {
+            "Step #": "order",
+            "Action": "text",
+            "Auth required": "requires_auth",
+            "Denial code": "cites_code",
+            "Owner": "performed_by",
+        },
+    },
+}
+
+
+def read(path: str, template: str, doc_id: str, version: str) -> list[dict]:
+    spec = TEMPLATES[template]
+    if path.endswith((".xlsx", ".xlsm")):
+        df = pd.read_excel(path, sheet_name=spec["sheet"])
+    else:
+        df = pd.read_csv(path)
+
+    missing = set(spec["columns"]) - set(df.columns)
+    if missing:
+        raise ValueError(f"template mismatch, missing columns: {sorted(missing)}")
+
+    df = df[list(spec["columns"])].rename(columns=spec["columns"])
+    facts = []
+    for i, r in enumerate(df.to_dict("records"), start=2):        # row 1 is the header
+        facts.append({
+            "class": "step",
+            "text": str(r["text"]).strip(),
+            "attrs": {
+                "requires_auth": "true" if str(r["requires_auth"]).strip().upper() == "Y" else "false",
+                "cites_code": str(r["cites_code"]).strip() if pd.notna(r["cites_code"]) else "",
+            },
+            "doc": doc_id, "version": version,
+            "section": f"sheet {spec['sheet']} row {i}", "span": (0, 0),
+        })
+    return facts

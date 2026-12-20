@@ -1,0 +1,11 @@
+# Every version of an SOP, with status and provenance (query release/ontology.trig)
+PREFIX prov:  <http://www.w3.org/ns/prov#>
+PREFIX ngont: <https://w3id.org/ngont/>
+SELECT ?graph ?version ?status ?generated ?model ?prompt WHERE {
+  GRAPH <https://payer.example/graph/registry> {
+    ?graph ngont:docId "SOP-PA-003" ; ngont:version ?version ; ngont:status ?status ;
+           prov:generatedAtTime ?generated ; prov:wasGeneratedBy ?run .
+    ?run ngont:model ?model ; ngont:promptVersion ?prompt .
+  }
+}
+ORDER BY ?version

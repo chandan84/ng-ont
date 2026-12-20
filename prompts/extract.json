@@ -1,0 +1,15 @@
+{
+  "version": "v1-seed",
+  "optimized_by": "hand-written seed; `make optimize` (DSPy GEPA) overwrites this file",
+  "instructions": "Extract procedure steps, prior-auth rules, denial codes (CARC/RARC), roles and business terms that name data fields. Use exact text from the SOP. Do not paraphrase. Mark requires_auth=true only when the text says authorization is required.",
+  "examples": [
+    {
+      "text": "Step 4. Obtain prior authorization before scheduling an outpatient MRI. If authorization is missing at claim time, deny with CARC 197. Record the prior authorization number on the claim.",
+      "extractions": [
+        {"class": "step", "text": "Obtain prior authorization before scheduling an outpatient MRI", "attributes": {"requires_auth": "true"}},
+        {"class": "denial_code", "text": "CARC 197"},
+        {"class": "term", "text": "prior authorization number"}
+      ]
+    }
+  ]
+}

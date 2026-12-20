@@ -1,0 +1,61 @@
+id: https://payer.example/sop
+name: sop
+title: SOP ontology
+description: >-
+  Facts extracted from approved SOPs. Each SOP version lives in its own named graph;
+  provenance (source, run, model, prompt version, approver) lives in the registry graph.
+prefixes:
+  sop: https://payer.example/sop/
+  linkml: https://w3id.org/linkml/
+  skos: http://www.w3.org/2004/02/skos/core#
+default_prefix: sop
+default_range: string
+imports:
+  - linkml:types
+
+classes:
+  Procedure:
+    description: An approved SOP at a specific version.
+    attributes:
+      id: {identifier: true}
+      title: {required: true}
+      version: {required: true}
+      has_step: {range: Step, multivalued: true}
+
+  Step:
+    description: One action in a procedure, grounded in the source text.
+    attributes:
+      id: {identifier: true}
+      text: {required: true}
+      order: {range: integer}
+      requires_auth: {range: boolean}
+      cites_code: {range: CarcCode, multivalued: true}
+      performed_by: {range: Role}
+      mentions: {range: Term, multivalued: true}
+      source_span:
+        required: true
+        description: Doc, version, section and character range, e.g. "SOP-PA-003 v3 §4 Procedure chars 8-70"
+
+  Term:
+    description: A business term that names a data field; linked to database columns via SSSOM.
+    attributes:
+      id: {identifier: true}
+      label: {required: true}
+      source_span: {required: true}
+      exact_match: {slot_uri: skos:exactMatch, range: uriorcurie, multivalued: true}
+      close_match: {slot_uri: skos:closeMatch, range: uriorcurie, multivalued: true}
+
+  Role:
+    attributes:
+      id: {identifier: true}
+      label: {required: true}
+      source_span: {}
+
+enums:
+  CarcCode:
+    description: Claim Adjustment Reason Codes. Load the full list from the official source.
+    permissible_values:
+      "16":
+        description: Claim/service lacks information or has submission/billing error(s).
+      "197":
+        description: Precertification/authorization/notification/pre-treatment absent.

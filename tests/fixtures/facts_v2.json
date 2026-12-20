@@ -1,0 +1,6 @@
+[
+  {"class": "step", "text": "Obtain auth before MRI", "attrs": {"requires_auth": "true"}, "span": [8, 30],
+   "doc": "SOP-PA-003", "version": "2", "section": "4. Procedure"},
+  {"class": "denial_code", "text": "CARC 197", "attrs": {}, "span": [80, 88],
+   "doc": "SOP-PA-003", "version": "2", "section": "4. Procedure"}
+]

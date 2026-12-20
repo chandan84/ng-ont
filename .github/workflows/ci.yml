@@ -1,0 +1,36 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: make test             # regenerates OWL + SHACL from LinkML, then pytest
+      - run: make validate         # SHACL on the release's current view
+
+  eval:
+    # Calls the LLM: only on PRs that change prompts, schema or extraction code.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: changed
+        run: |
+          if git diff --name-only origin/${{ github.base_ref }}... | grep -qE '^(prompts/|schema/|ngont/extract.py)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.changed.outputs.run == 'true'
+        uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - if: steps.changed.outputs.run == 'true' && hashFiles('tests/gold/*.json') != ''
+        run: pip install -e ".[extract,dev]" && make schema eval
+        env:
+          AGG_URL: ${{ secrets.AGG_URL }}
+          AGG_KEY: ${{ secrets.AGG_KEY }}

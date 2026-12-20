@@ -1,0 +1,8 @@
+# Which SOP terms map to which columns, and which steps mention them
+PREFIX sop:  <https://payer.example/sop/>
+PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
+SELECT ?step ?term ?column WHERE {
+  ?term skos:exactMatch|skos:closeMatch ?column .
+  OPTIONAL { ?step sop:mentions ?term }
+}
+ORDER BY ?column

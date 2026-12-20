@@ -1,0 +1,19 @@
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix sop: <https://payer.example/sop/> .
+@prefix ngont: <https://w3id.org/ngont/> .
+sop:AuthExpirationDate skos:exactMatch <https://payer.example/db/oracle/UM_AUTH.AUTH_EXPIRY_DT> .
+sop:PriorAuthorizationNumber skos:exactMatch <https://payer.example/db/oracle/UM_AUTH.AUTH_ID> .
+sop:SOP-PA-003-948915a4de sop:source_span "SOP-PA-003 v3 §4. Procedure chars 190-207" ;
+	sop:label "UM nurse reviewer" ;
+	a sop:Role .
+sop:PriorAuthorizationNumber sop:source_span "SOP-PA-003 v3 §4. Procedure chars 150-176" ;
+	sop:label "prior authorization number" ;
+	a sop:Term .
+sop:SOP-PA-003-6ea2bec359 sop:source_span "SOP-PA-003 v3 §4. Procedure chars 8-70" ;
+	sop:mentions sop:PriorAuthorizationNumber ;
+	sop:cites_code "197" ;
+	sop:requires_auth true ;
+	sop:text "Obtain prior authorization before scheduling an outpatient MRI" ;
+	a sop:Step .
