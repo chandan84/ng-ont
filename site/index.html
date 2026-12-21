@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NG-ONT · SOP to ontology explorer</title>
-<meta name="claude:search" content="Interactive architecture explorer for NG-ONT, a pipeline that turns approved SOP documents and database schemas into a reviewed, versioned Turtle ontology. The system is drawn as a transit map: click a station to see what the component is, how to use it and its code, or ride one of three lines (SOP approved, nightly database scan, prompt tuning). Also includes the v2 upgrade table, a parser-by-format table, an exploded view of how one sentence becomes a queryable fact, the project repo and a glossary with acronym pop-ups.">
+<meta name="claude:search" content="Interactive architecture explorer for NG-ONT, a pipeline that turns approved SOP documents and database schemas into a reviewed, versioned Turtle ontology. The system is drawn as a transit map: click a station to see what the component is, how to use it and its code, or ride one of three lines (SOP approved, nightly database scan, prompt tuning). Also includes the design choices table, a parser-by-format table, an exploded view of how one sentence becomes a queryable fact, the project repo and a glossary with acronym pop-ups.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Overpass:wght@400;500;600;700;800&family=Overpass+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* ============================================================
    Tokens
@@ -519,14 +519,6 @@ button svg,.btn svg{display:block;flex:none}
 .btn,.chip,.trk{justify-content:center}
 .ctl button,.zoom button,.ctl .play{display:inline-flex;align-items:center;justify-content:center;line-height:1}
 .ctl .play svg[viewBox="0 0 13 13"] path{transform:translateX(.6px)}
-/* Overpass caps sit ~0.1em above the line-box center: nudge text down, keep icons where they were */
-.btn,.trk,.ctl .play,.zoom button.w{padding-top:.21em}
-.tabs button,.seg-tabs button{padding-top:calc(7px + .21em)}
-.playbtn{padding-top:calc(9px + .21em)}
-.chip{padding-top:calc(2px + .21em)}
-.pip,.tagc,.tokchip,kbd{padding-top:.2em}
-.btn svg,.ctl .play svg,.chip svg,.trk .pip,.playbtn .pip{position:relative;top:-.105em}
-.tokchip{padding-bottom:2px}
 /* progress: one thin rail per step, vertically centered, fill glides in */
 .seg::before{top:50%;height:4px;margin-top:-2px;border:0;background:var(--rule);border-radius:2px}
 .seg .fill{left:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:var(--ink)}
@@ -538,18 +530,18 @@ button svg,.btn svg{display:block;flex:none}
 .tabs button[aria-selected=true],.seg-tabs button[aria-selected=true],.trk[aria-pressed=true]{transition-duration:var(--t)}
 /* view changes: cross-fade with a soft focus pull; the top bar holds still */
 .top{view-transition-name:topbar}
-::view-transition-old(root){animation:vtOut .3s var(--ease-io) both}
-::view-transition-new(root){animation:vtIn .55s var(--ease) both}
-@keyframes vtOut{to{opacity:0;transform:scale(.988);filter:blur(3px)}}
-@keyframes vtIn{from{opacity:0;transform:scale(1.012);filter:blur(4px)}}
+::view-transition-old(root){animation:vtOut .18s ease-out both}
+::view-transition-new(root){animation:vtIn .38s var(--ease) both}
+@keyframes vtOut{to{opacity:0}}
+@keyframes vtIn{from{opacity:0;transform:translateY(6px)}}
 @supports not (view-transition-name:none){.view.on{animation:vtIn .5s var(--ease) both}}
 /* map: opening reveal, rails draw in, smooth focus and zoom */
-#mapSvg{animation:mapIn 1.1s var(--ease) both}
-@keyframes mapIn{from{opacity:0;filter:blur(8px)}}
-#gRails .rail:not(.fb){stroke-dasharray:3200;stroke-dashoffset:3200;animation:draw 1.8s var(--ease-io) .25s forwards}
+#mapSvg{animation:mapIn .5s ease-out both}
+@keyframes mapIn{from{opacity:0}}
+#gRails .rail:not(.fb){stroke-dasharray:3200;stroke-dashoffset:3200;animation:draw 1.1s var(--ease-io) .1s forwards}
 @keyframes draw{to{stroke-dashoffset:0}}
-#gSt .st{animation:stIn .7s var(--ease) both}
-#gSt .st:nth-child(3n+1){animation-delay:.35s}#gSt .st:nth-child(3n+2){animation-delay:.45s}#gSt .st:nth-child(3n){animation-delay:.55s}
+#gSt .st{animation:stIn .4s ease-out both}
+#gSt .st:nth-child(3n+1){animation-delay:.08s}#gSt .st:nth-child(3n+2){animation-delay:.14s}#gSt .st:nth-child(3n){animation-delay:.2s}
 @keyframes stIn{from{opacity:0}}
 #vp{transform-origin:0 0}
 #vp.ease{transition:transform .5s var(--ease)}
@@ -574,6 +566,92 @@ button svg,.btn svg{display:block;flex:none}
 .sheet{transition:transform .42s var(--ease),visibility 0s linear .42s}
 .sheet.on{transition:transform .42s var(--ease),visibility 0s}
 :focus-visible{transition:outline-offset var(--tf) var(--ease)}
+
+/* ============================================================
+   Editorial theme: serif display, hairline rules, quiet chrome
+   ============================================================ */
+:root{--ground:#f5f3ee;--tile:#fbfaf7;--tile2:#fffefb;--rule:#e4e0d6;--rule2:#cbc5b8;--ink:#111110;--ink2:#3a3934;--rail:#b5afa2;
+  --sand:#f2eee3;--lav:#f0eef5;--sage:#edf2ed;--paper:#f7f5ef;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+  --disp:"Newsreader",Georgia,"Times New Roman",serif}
+body{padding:0;font-feature-settings:"cv11","ss01","kern";letter-spacing:-.005em;-webkit-font-smoothing:antialiased}
+.frame{height:100dvh;border:0}
+.disp{font-family:var(--disp);font-stretch:normal;font-variation-settings:normal;font-weight:500;letter-spacing:-.022em;line-height:1.04}
+.disp em,.maptitle em{font-style:italic;font-weight:400}
+.micro{font:600 10.5px/1.2 var(--body);letter-spacing:.16em;color:#6a675f}
+/* masthead */
+.top{min-height:60px;padding:0 28px;gap:28px;background:var(--tile2)}
+.brand .disp{font-size:25px;font-weight:600;letter-spacing:-.01em}
+.brand .micro{border-left-color:var(--rule)}
+.tabs{gap:2px}
+.tabs button{border:0;border-radius:0;background:none;padding:6px 10px;font-weight:500;font-size:14px;color:#55534d;box-shadow:none;position:relative}
+.tabs button::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:1.5px;background:var(--ink);transform:scaleX(0);transform-origin:left;transition:transform .35s var(--ease)}
+.tabs button:hover{background:none;color:var(--ink)}
+.tabs button[aria-selected=true]{background:none;border:0;box-shadow:none;color:var(--ink)}
+.tabs button[aria-selected=true]::after{transform:scaleX(1)}
+/* controls: hairline, calm */
+.btn,.ctl button,.zoom button{border:1px solid var(--rule2);border-radius:8px;background:#fff;font-weight:500}
+.btn:hover,.ctl button:hover:not(:disabled),.zoom button:hover{border-color:var(--ink);background:#fff}
+.zoom{gap:6px}
+.btn kbd{border-color:var(--rule);background:var(--paper)}
+.ctl .play{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:600}
+.ctl .play:hover:not(:disabled){background:#2a2a28;border-color:#2a2a28}
+.ctl .play svg path{fill:#fff}
+.trk{border:1px solid var(--rule2);font-weight:500;background:#fff}
+.trk[aria-pressed=true]{background:#fff;border-color:var(--ink);box-shadow:inset 0 -2px 0 var(--ink)}
+.chip,.catchip{border-width:1px}
+/* map */
+.map-head{min-height:64px;padding:12px 28px 10px;gap:22px;border-bottom:1px solid var(--rule)}
+.maptitle{font-size:28px;margin:0;white-space:nowrap}
+.legend{margin-left:auto;font-size:12.5px;color:#55534d}
+.zone{stroke:none}
+.zone.src{fill:#f4f0e5}
+.zlabel,.bandlabel{font:600 10.5px var(--body);letter-spacing:.16em;fill:#6a675f}
+.st .body{stroke-width:1.6}
+.st.sel .body{stroke-width:2.4}
+.st .lbl{font-family:var(--body);font-weight:600;font-size:13.5px;letter-spacing:-.01em}
+.st .chipbg,.st .chiptx{display:none}
+.rail{stroke-width:1.2}
+/* player */
+.player{padding:14px 28px 16px;gap:10px;background:var(--tile2)}
+.pl-title{font:500 22px/1.15 var(--disp);letter-spacing:-.015em}
+.pl-text{color:var(--ink2);font-size:14.5px}
+.count{font-family:var(--disp);font-size:20px}
+.tokchip{border-radius:999px;font-weight:500}
+/* inspector as a margin column */
+.inspector{background:var(--tile2)}
+.ip{padding:30px 32px 48px}
+.ip h2{font-size:44px;margin:12px 0 4px}
+.ip .sub{font-size:14px;color:#6a675f;font-weight:500}
+.ip .one{font:400 20px/1.42 var(--disp);letter-spacing:-.01em;color:var(--ink);margin:16px 0 22px}
+.sec{padding-top:14px;border-top:1px solid var(--rule)}
+.sec>.micro{display:block;margin-bottom:10px}
+.stepcard{border:1px solid var(--rule2);border-left:3px solid var(--ink);border-radius:4px;background:#fffdf6;padding:16px 18px}
+.stepcard h3{font:500 22px/1.15 var(--disp);font-stretch:normal;font-variation-settings:normal;letter-spacing:-.015em}
+.seg-tabs button{border-color:var(--rule2)}
+.playbtn{border:1px solid var(--rule2);border-radius:8px;padding:14px 16px}
+.playbtn:hover{border-color:var(--ink)}
+.playbtn b{font:500 18px/1.2 var(--disp)}
+.stats{border:0;background:none;gap:0;border-top:1px solid var(--rule)}
+.stats div{background:none;padding:14px 10px 0 0}
+.stats b{font:400 46px/1 var(--disp);font-stretch:normal;font-variation-settings:normal;letter-spacing:-.03em}
+.stats span{font-weight:500;color:#6a675f}
+/* long-form pages */
+.pg{max-width:1280px}
+.pg h1{font-size:clamp(48px,5.6vw,84px);font-weight:400;letter-spacing:-.035em;line-height:.98;max-width:16ch}
+.lead{font:400 21px/1.5 var(--disp);color:var(--ink2);max-width:62ch}
+.hero{background:var(--tile2)!important;padding-block:56px!important}
+.hero-stats div b{font:400 52px/1 var(--disp);font-stretch:normal;font-variation-settings:normal}
+.tilehead h2{font-size:34px;font-weight:500}
+table.t th{background:none;border-bottom:1px solid var(--ink);font:600 10.5px var(--body);letter-spacing:.14em;text-transform:uppercase;color:#6a675f}
+table.t td{border-bottom:1px solid var(--rule)}
+table.t .nm{font:500 17px/1.3 var(--disp)}
+.pill{border-width:1px}
+.gl b{font:500 20px var(--disp)}
+.vhead h2{font-weight:500}
+.seg-tabs button[aria-selected=true],.segctl button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.segctl button,.seg-tabs button{background:#fff;font-weight:500}
+.st-ad,.st-wa{border-width:1px;font-weight:600;letter-spacing:.08em}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
@@ -624,12 +702,11 @@ button svg,.btn svg{display:block;flex:none}
       <div class="mapcol">
         <div class="tile map-tile" id="mapTile">
           <div class="map-head">
-            <span class="micro">System map</span>
+            <h1 class="disp maptitle">From approved SOP to <em>queryable</em> ontology</h1>
             <div class="legend" aria-hidden="true">
               <span><svg width="26" height="8"><path d="M1 4h24" stroke="#a29d91" stroke-width="2"/></svg>Data flow</span>
               <span><svg width="26" height="8"><path d="M1 4h24" stroke="#a29d91" stroke-width="2" stroke-dasharray="5 4"/></svg>Feedback</span>
               <span class="opt"><svg width="30" height="16"><rect x="3" y="2" width="24" height="12" rx="6" fill="#fff" stroke="#0c0c0d" stroke-width="1.4"/><rect x="0.8" y="0.2" width="28.4" height="15.6" rx="7.8" fill="none" stroke="#0c0c0d" stroke-width="1"/></svg>On several lines</span>
-              <span class="opt2"><svg width="30" height="14"><rect x="1" y="1" width="28" height="12" rx="3" fill="#fff3c4" stroke="#0c0c0d" stroke-width="1.2"/></svg>New or upgraded in v2</span>
             </div>
             <div class="zoom" role="group" aria-label="Map zoom">
               <button type="button" id="zOut" aria-label="Zoom out">−</button>
@@ -646,7 +723,7 @@ button svg,.btn svg{display:block;flex:none}
     </section>
 
     <!-- Other views are rendered by app.js -->
-    <section class="view page" id="view-upgrades" aria-label="What changed in v2"></section>
+    <section class="view page" id="view-upgrades" aria-label="Design choices"></section>
     <section class="view page" id="view-formats" aria-label="Parsers by format"></section>
     <section class="view page" id="view-anatomy" aria-label="Anatomy of a fact"></section>
     <section class="view page" id="view-repo" aria-label="Project repo"></section>

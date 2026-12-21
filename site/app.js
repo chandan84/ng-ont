@@ -23,7 +23,7 @@ const TRACK_UI = {
   db:   { letter: "B", cls: "lb", color: "#1F4FB8", on: "#ffffff" },
   tune: { letter: "C", cls: "lc", color: "#8A2F3B", on: "#ffffff" }
 };
-const VIEWS = [["map", "Architecture"], ["upgrades", "What changed in v2"], ["formats", "Parsers by format"],
+const VIEWS = [["map", "Architecture"], ["upgrades", "Design choices"], ["formats", "Parsers by format"],
                ["anatomy", "Anatomy of a fact"], ["repo", "Project repo"], ["glossary", "Glossary"]];
 const VIEW_IDS = VIEWS.map(v => v[0]);
 const STEP_MS = 6500;
@@ -357,7 +357,7 @@ function buildMap() {
   D.components.forEach(c => {
     const p = POS[c.id], tr = tracksOf(c.id), ic = tr.length > 1, w = p.w;
     const chipW = c.tag === "upgraded" ? 68 : 36, cx = w / 2 - 10 - chipW;
-    const lbl = c.n + ", tier " + c.t + " " + (TIER[c.t] ? TIER[c.t].n : "") + (c.tag ? ", " + c.tag + " in v2" : "") +
+    const lbl = c.n + ", tier " + c.t + " " + (TIER[c.t] ? TIER[c.t].n : "") + "" +
       (tr.length ? ". On " + tr.map(k => "line " + trackLetter(k)).join(" and ") : "");
     st += '<g class="st' + (c.tag ? " " + c.tag : "") + '" data-id="' + c.id + '" role="button" tabindex="0" aria-label="' + esc(lbl) + '" transform="translate(' + p.x + " " + p.y + ')">' +
       '<rect class="focus" x="' + (-w / 2 - 9) + '" y="' + (-H / 2 - 9) + '" width="' + (w + 18) + '" height="' + (H + 18) + '" rx="24"/>' +
@@ -651,7 +651,7 @@ function introHTML() {
     "<li>The top band builds the ontology (tiers 1 to 4). The bottom band checks, reviews, publishes and uses it (tiers 5 to 8).</li></ul>" +
     '<span class="micro">Ride a line</span><div class="playbtns" style="margin-top:8px">' +
     TRACKS.map(k => '<button type="button" class="playbtn" data-track="' + k + '">' + pip(k) + "<span><b>" + esc(trackName(k)) + "</b><small>Line " + trackLetter(k) + " · " + D.tracks[k].steps.length + ' steps</small></span><span class="go">Play ↗</span></button>').join("") + "</div>" +
-    '<div class="stats"><div><b>' + D.components.length + "</b><span>components</span></div><div><b>" + ups + "</b><span>upstream projects</span></div><div><b>" + newN + "</b><span>new in v" + esc(D.version.split(".")[0]) + " (" + upN + " upgraded)</span></div></div></div>";
+    '<div class="stats"><div><b>' + D.components.length + "</b><span>components</span></div><div><b>" + ups + "</b><span>upstream projects</span></div><div><b>" + Object.keys(D.tracks).length + "</b><span>guided walkthroughs</span></div></div></div>";
 }
 function inspectorHTML(id) {
   const c = COMP[id], tier = TIER[c.t], T = S.track ? D.tracks[S.track] : null;
@@ -760,14 +760,14 @@ function renderUpgrades() {
   const adopted = U.filter(u => u.status === "adopted").length, watch = U.length - adopted;
   const meter = v => '<span class="lv"><span class="meter" data-lv="' + lvl(v) + '" aria-hidden="true"><i></i><i></i><i></i></span>' + esc(v) + "</span>";
   $("#view-upgrades").innerHTML = '<div class="pg">' +
-    '<div class="tile hero"><span class="micro">Verdict · v' + esc(D.version) + '</span><h1 class="disp">' + esc(D.verdict.title) + '</h1><p class="lead">' + A(D.verdict.body) + "</p>" +
-    '<div class="hero-stats"><div><b>' + adopted + "</b><span>adopted in v2</span></div><div><b>" + watch + "</b><span>on the watch list</span></div><div><b>" + (areas.length - 1) + "</b><span>areas</span></div></div></div>" +
-    '<div class="tile"><div class="tilehead"><h2 class="disp">What changed in v2</h2><span class="sp"></span><div class="segctl" role="group" aria-label="Filter by area">' +
+    '<div class="tile hero"><span class="micro">Architecture notes</span><h1 class="disp">' + esc(D.verdict.title) + '</h1><p class="lead">' + A(D.verdict.body) + "</p>" +
+    '<div class="hero-stats"><div><b>' + adopted + "</b><span>in use</span></div><div><b>" + watch + "</b><span>on the watch list</span></div><div><b>" + (areas.length - 1) + "</b><span>areas</span></div></div></div>" +
+    '<div class="tile"><div class="tilehead"><h2 class="disp">Design choices</h2><span class="sp"></span><div class="segctl" role="group" aria-label="Filter by area">' +
     areas.map(a => '<button type="button" data-area="' + esc(a) + '" aria-pressed="' + (S.upArea === a) + '">' + esc(a) + '<span class="n">' + (a === "All" ? U.length : U.filter(u => u.area === a).length) + "</span></button>").join("") + "</div></div>" +
-    '<div class="tbl-wrap"><table class="t cards"><thead><tr><th class="num">Order</th><th>Upgrade</th><th>Area</th><th>What it does</th><th>Impact</th><th>Effort</th><th>Status</th><th>Sources</th></tr></thead><tbody>' +
+    '<div class="tbl-wrap"><table class="t cards"><thead><tr><th class="num">Order</th><th>Choice</th><th>Area</th><th>What it does</th><th>Impact</th><th>Effort</th><th>Status</th><th>Sources</th></tr></thead><tbody>' +
     rows.map(u => {
       const m = UP_COMP.find(x => x[0].test(u.n));
-      return '<tr><td class="num" data-l="Order">' + pad2(u.order) + '</td><td class="nm" data-l="Upgrade">' + esc(u.n) + (m ? '<div style="margin-top:6px">' + compChip(m[1]) + "</div>" : "") + '</td><td data-l="Area">' + esc(u.area) + '</td><td data-l="What it does" style="min-width:260px">' + A(u.what) + '</td><td data-l="Impact">' + meter(u.impact) + '</td><td data-l="Effort">' + meter(u.effort) + '</td><td data-l="Status"><span class="' + (u.status === "adopted" ? "st-ad" : "st-wa") + '">' + (u.status === "adopted" ? "Adopted" : "Watch") + '</span></td><td data-l="Sources">' +
+      return '<tr><td class="num" data-l="Order">' + pad2(u.order) + '</td><td class="nm" data-l="Choice">' + esc(u.n) + (m ? '<div style="margin-top:6px">' + compChip(m[1]) + "</div>" : "") + '</td><td data-l="Area">' + esc(u.area) + '</td><td data-l="What it does" style="min-width:260px">' + A(u.what) + '</td><td data-l="Impact">' + meter(u.impact) + '</td><td data-l="Effort">' + meter(u.effort) + '</td><td data-l="Status"><span class="' + (u.status === "adopted" ? "st-ad" : "st-wa") + '">' + (u.status === "adopted" ? "In use" : "Watching") + '</span></td><td data-l="Sources">' +
         (u.src.length ? '<div class="srcs">' + u.src.map(s => '<a href="' + esc(s[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(s[0]) + "</a>").join("") + "</div>" : '<span class="pdesc">None listed</span>') + "</td></tr>";
     }).join("") + "</tbody></table></div></div></div>";
 }

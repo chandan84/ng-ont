@@ -3,8 +3,8 @@
 window.NGONT_DATA = {
 version: "2.0",
 verdict: {
- title: "Is this the best it can be for now?",
- body: "The core stays: schema first, grounded extraction, a SHACL gate, human review and Git releases. That is still the right shape. v2 changes four things: how facts are versioned (a named graph per SOP version with PROV-O), how fast it runs (Rust RDF store, queue workers, cache, batch), how it improves itself (GEPA, OntoAligner) and how it connects (OpenLineage, Unity Ontology, MCP 2.x). The watch list waits on standards that are not final yet."
+ title: "Why this design",
+ body: "The core is schema first, grounded extraction, a SHACL gate, human review and Git releases. Around it: every SOP version is its own named graph with PROV-O provenance; a Rust RDF store, queue workers, a content-addressed cache and batch mode keep it fast; GEPA and OntoAligner let it improve itself; and OpenLineage, Unity Ontology and MCP connect it to everything else. The watch list waits on standards that are not final yet."
 },
 
 tiers: [
@@ -19,7 +19,7 @@ tiers: [
 ],
 
 /* cat: src = sources and infrastructure, pipe = automated pipeline, gov = review and governed output
-   tag: "new" = added in v2, "upgraded" = changed in v2 */
+   */
 components: [
 {id:"code-sets", t:1, cat:"src", n:"Code sets", s:"CARC, RARC, NCCI, X12",
  one:"Industry reference code lists you already use, loaded as the ontology's starting vocabulary.",
@@ -59,7 +59,7 @@ components: [
  how:["Copy .env.example to .env, readable only by the service account.","db_scan.sh writes credentials to a 0600 temp file only for the Ontop call, then deletes it.","Before production, move to HashiCorp Vault or your cloud's secret manager."],
  i:"Credentials", o:"Environment variables", files:[".env.example"]},
 
-{id:"docling", t:3, cat:"pipe", tag:"upgraded", n:"Docling Serve", s:"Queue workers + Granite V2",
+{id:"docling", t:3, cat:"pipe", n:"Docling Serve", s:"Queue workers + Granite V2",
  one:"IBM's open-source document converter, run as a service: the API queues jobs in Redis and separate workers convert PDF, DOCX, PPTX, XLSX and HTML to clean Markdown.",
  why:"At 1,000 to 10,000 SOPs, conversion is the slow step. docling-serve's RQ engine lets the API and the conversion workers scale independently. IBM's Granite Docling V2 models (Nov 2026) convert page images straight to structured output for scans.",
  how:["podman compose up docling docling-worker redis.","Set DOCLING_SERVE_URL; ngont.parse posts to /v1/convert/source/async and polls for the result.","Add workers to raise throughput; GPU workers for the VLM pipeline.","Without DOCLING_SERVE_URL the pipeline falls back to in-process Docling for development."],
@@ -90,13 +90,13 @@ components: [
  how:["Edit schema/sop.yaml.","make schema generates sop.owl.ttl and sop.shacl.ttl.","CI regenerates and validates on every pull request."],
  i:"Your design + code sets", o:"OWL + SHACL (Turtle)", files:["schema/sop.yaml","Makefile"],
  up:{name:"LinkML", repo:"linkml/linkml", lic:"Open source"}},
-{id:"langextract", t:4, cat:"pipe", tag:"upgraded", n:"LangExtract", s:"Grounded LLM extraction",
+{id:"langextract", t:4, cat:"pipe", n:"LangExtract", s:"Grounded LLM extraction",
  one:"Google's open-source library that pulls structured facts from text with an LLM and records the exact character range of each.",
- why:"Every fact points back to its sentence; facts it can't locate are dropped. In v2 the prompt comes from a versioned file that GEPA optimizes, and every call goes through the cache.",
+ why:"Every fact points back to its sentence; facts it can't locate are dropped. The prompt comes from a versioned file that GEPA optimizes, and every call goes through the cache.",
  how:["Prompt and examples live in prompts/extract.json (hash = version).","Run per section with two extraction passes.","Keep only facts with a char_interval.","For backfills, pass provider batch settings through LX_MODEL_PARAMS."],
  i:"Sections", o:"Facts + source spans", files:["ngont/extract.py","prompts/extract.json"],
  up:{name:"LangExtract", repo:"google/langextract", lic:"Apache-2.0"}},
-{id:"cache", t:4, cat:"pipe", tag:"new", n:"Extraction cache", s:"Content-addressed",
+{id:"cache", t:4, cat:"pipe", n:"Extraction cache", s:"Content-addressed",
  one:"Stores each section's extraction under a key made from the section text, prompt version, model and schema hash.",
  why:"Unchanged sections cost nothing to re-run, and changing the prompt or model invalidates exactly the entries it affects. Re-runs are reproducible.",
  how:["Nothing to configure: extract.facts() wraps every LLM call.","Point NGONT_CACHE_DIR at shared storage so all workers share hits.","Writes are atomic, so parallel workers never read half a file."],
@@ -107,13 +107,13 @@ components: [
  how:["Set AGG_URL and AGG_KEY.","Adjust ROUTES in ngont/llm.py to your aggregator's paths.","Log tokens per doc ID for cost."],
  i:"Prompts", o:"Model responses", files:["ngont/llm.py"],
  up:{name:"LiteLLM", repo:"BerriAI/litellm", lic:"MIT (core)"}},
-{id:"gepa", t:4, cat:"pipe", tag:"new", n:"GEPA optimizer", s:"Self-tuning prompts",
+{id:"gepa", t:4, cat:"pipe", n:"GEPA optimizer", s:"Self-tuning prompts",
  one:"DSPy's GEPA reads which facts were missed or invented on the gold set, reflects, and evolves better extraction instructions.",
  why:"Prompt quality stops depending on hand-tuning. The winning prompt is written to prompts/extract.json and ships through a pull request, so CI's eval gate decides.",
  how:["Grow the gold set from reviewer rejections.","make optimize (light budget first).","Review the prompt diff in the PR; CI runs the eval gate."],
  i:"Gold set + feedback", o:"New prompt version", files:["ngont/optimize.py"],
  up:{name:"DSPy", repo:"stanfordnlp/dspy", lic:"MIT"}},
-{id:"align", t:4, cat:"pipe", tag:"new", n:"OntoAligner", s:"SOP term ↔ DB column",
+{id:"align", t:4, cat:"pipe", n:"OntoAligner", s:"SOP term ↔ DB column",
  one:"Matches SOP terms to database columns: OntoAligner aligns the SOP ontology with the Ontop ontology; a rapidfuzz + LLM fallback needs no GPU.",
  why:"This is where SOP language ('prior authorization number') meets a column. A maintained alignment library with retrieval and LLM matchers replaces hand-rolled matching, and outputs SSSOM for review.",
  how:["Nightly: /align proposes mappings for new or changed columns.","Proposals go to drafts/proposed.sssom.tsv with confidence.","Approved rows move to mappings/claims.sssom.tsv and become SKOS triples."],
@@ -137,7 +137,7 @@ components: [
  how:["Section hashes per SOP in snapshots/sections.json.","SchemaCrawler snapshot diff per engine."],
  i:"Old vs new", o:"Change list", files:["ngont/drift.py"]},
 
-{id:"draft", t:6, cat:"gov", tag:"upgraded", n:"Draft diff", s:"Named-graph compare",
+{id:"draft", t:6, cat:"gov", n:"Draft diff", s:"Named-graph compare",
  one:"A review package listing what this SOP version adds or removes compared with its current version.",
  why:"Fact IRIs are content-addressed, so the same fact keeps its IRI across versions and the diff is exact. Reviewers see meaning with the source span, not Turtle.",
  how:["/run writes drafts/<doc>-v<n>.trig (facts + PROV-O).","It returns added and removed triples against the current version's graph.","n8n posts the package to your workflow."],
@@ -148,7 +148,7 @@ components: [
  how:["Approve all, or item by item.","A rejection needs a reason.","The decision posts to n8n, which calls /publish."],
  i:"Review package", o:"Approved IRIs", files:["ngont/api.py"]},
 
-{id:"release", t:7, cat:"gov", tag:"new", n:"Release store", s:"Named graphs + PROV-O",
+{id:"release", t:7, cat:"gov", n:"Release store", s:"Named graphs + PROV-O",
  one:"pyoxigraph (Rust) holds one named graph per SOP version plus a registry graph recording who, when, which source, model and prompt produced it.",
  why:"History, audit and rollback become graph operations. TriG keeps every version; the Turtle file is the current view, so your .ttl deliverable stays simple. Rust is much faster than pure-Python rdflib for merge and serialization.",
  how:["publish() adds the approved part of a draft as a new graph and marks the old one superseded.","release/ontology.trig: full history. release/ontology.ttl: current view.","queries/history.rq lists every version with provenance."],
@@ -166,7 +166,7 @@ components: [
  i:"ontology.ttl", o:"SPARQL endpoint", files:["docker-compose.yml"],
  up:{name:"Apache Jena", repo:"apache/jena", lic:"Apache-2.0"}},
 
-{id:"agents", t:8, cat:"gov", tag:"upgraded", n:"Claims agents", s:"MCP server (SDK 2.x)",
+{id:"agents", t:8, cat:"gov", n:"Claims agents", s:"MCP server (SDK 2.x)",
  one:"AI claims agents look up procedures and rules through fixed MCP tools and cite the SOP section they used.",
  why:"Approved, versioned, source-linked answers. Fixed tools, not free-form SPARQL, keep queries safe. Updated for MCP Python SDK 2.x (MCPServer).",
  how:["python -m agents.mcp_server.","Tools: steps_requiring_auth, columns_for_term.","Set FUSEKI_URL to share one endpoint; otherwise it reads release/ontology.ttl in-process."],
@@ -183,13 +183,13 @@ components: [
  how:["Start with the Fuseki web UI.","For a friendly browser, Skosmos reads the same data."],
  i:"Ontology", o:"Browsable terms", files:[],
  up:{name:"Skosmos", repo:"NatLibFi/Skosmos", lic:"MIT"}},
-{id:"lineage", t:8, cat:"gov", tag:"upgraded", n:"OpenLineage", s:"Column-level lineage",
+{id:"lineage", t:8, cat:"gov", n:"OpenLineage", s:"Column-level lineage",
  one:"Every publish emits an OpenLineage event whose column-lineage facet links SOP terms to database columns.",
  why:"Any OpenLineage backend (Marquez, DataHub, cloud catalogs) then shows SOP-to-column lineage next to your pipeline lineage. No custom lineage UI to build.",
  how:["Set OPENLINEAGE_URL to your backend.","Events are emitted by /publish.","queries/lineage.rq answers the same question in SPARQL."],
  i:"Approved mappings", o:"Lineage events", files:["ngont/lineage.py","queries/lineage.rq"],
  up:{name:"OpenLineage", repo:"OpenLineage/OpenLineage", lic:"Apache-2.0"}},
-{id:"unity", t:8, cat:"gov", tag:"new", n:"Unity Ontology", s:"Optional export",
+{id:"unity", t:8, cat:"gov", n:"Unity Ontology", s:"Optional export",
  one:"Packages the OWL schema and current Turtle for Unity Ontology in Unity Catalog OSS, which imports RDF and OWL.",
  why:"Future-proofing with no lock-in: your .ttl stays the source of truth, and agents on Databricks can read the same governed context over MCP if you adopt it later.",
  how:["make unity-bundle writes out/unity-ontology/ with a manifest.","Import with Unity Ontology's management or bulk-ingestion API.","Skip entirely if you stay off Databricks."],
@@ -265,7 +265,7 @@ formats: [
  ["CODE","Code sets",["linkml"],"—","Official tables loaded as enumerations."]
 ],
 
-/* v2 upgrades. status: adopted | watch. sources: [label, url] */
+/* Design choices. status: adopted | watch. sources: [label, url] */
 upgrades: [
  {n:"Named graph per SOP version + PROV-O", area:"Provenance", impact:"High", effort:"Low", order:1, status:"adopted",
   what:"Each version is its own graph; a registry graph records source hash, time, model and prompt. TriG = history, Turtle = current view.",

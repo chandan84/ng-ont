@@ -1,4 +1,4 @@
-# ng-ont architecture (v2)
+# ng-ont architecture
 
 Approved SOPs (PDF, DOCX, PPTX, XLSX/CSV, wiki) and database schemas (Oracle, DB2, Postgres,
 SQL Server, MySQL) go in. A reviewed, versioned ontology comes out:
@@ -9,7 +9,7 @@ SQL Server, MySQL) go in. A reviewed, versioned ontology comes out:
 ## Is this the best it can be for now?
 
 The core from v1 stays: schema first (LinkML), grounded extraction (LangExtract), a SHACL gate,
-human review in your workflow, and Git releases. That is still the right shape. v2 changes four things:
+human review in your workflow, and Git releases. That is still the right shape. Around it sit four layers:
 
 1. **Versioning and provenance.** Each SOP version is its own named graph. A registry graph records the source hash, time, model and prompt version.
 2. **Speed.** pyoxigraph (Rust) does merges and serialization. docling-serve runs with queue workers. A content-addressed cache skips unchanged sections, and provider batch mode handles backfills.
@@ -48,7 +48,7 @@ flowchart LR
   end
 ```
 
-## v2 upgrades
+## Design choices
 
 Order is the suggested implementation order. All "adopted" items are implemented in this repo.
 
