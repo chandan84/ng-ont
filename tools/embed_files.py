@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FILES = [
     "README.md", "docs/architecture.md", "pyproject.toml", "Makefile", ".env.example", "docker-compose.yml",
-    "Dockerfile", ".github/workflows/ci.yml", ".github/workflows/pages.yml",
+    "Dockerfile", ".github/workflows/ci.yml",
     "schema/sop.yaml", "prompts/extract.json",
     "ngont/config.py", "ngont/parse.py", "ngont/tables.py", "ngont/wiki.py", "ngont/cache.py",
     "ngont/extract.py", "ngont/llm.py", "ngont/graph.py", "ngont/align.py", "ngont/validate.py",

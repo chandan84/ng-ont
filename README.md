@@ -2,7 +2,7 @@
 
 Turns approved SOPs and database schemas into a reviewed, versioned ontology in Turtle.
 
-- **Explorer:** `site/`, an interactive architecture map with walkthroughs, code and a glossary. It is deployed to GitHub Pages by `.github/workflows/pages.yml`; turn on Pages once under Settings → Pages → Source: GitHub Actions.
+- **Explorer:** `site/`, an interactive architecture map with walkthroughs, code and a glossary. Live at https://chandan84.github.io/ng-ont/ (GitHub Pages, deploy from branch `main`, root). After changing code, run `make site` and commit `site/files.js`; CI fails if you forget.
 - **Architecture and v2 upgrades:** [docs/architecture.md](docs/architecture.md)
 
 ## Quick start

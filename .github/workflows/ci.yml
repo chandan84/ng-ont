@@ -14,6 +14,8 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: make test             # regenerates OWL + SHACL from LinkML, then pytest
       - run: make validate         # SHACL on the release's current view
+      - name: Explorer code is up to date
+        run: python tools/embed_files.py && git diff --exit-code site/files.js
 
   eval:
     # Calls the LLM: only on PRs that change prompts, schema or extraction code.
