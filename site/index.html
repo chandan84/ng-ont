@@ -516,10 +516,25 @@ button:active:not(:disabled),.btn:active{transform:translateY(1px) scale(.97)}
 .playbtn:hover .go{transform:translate(2px,-2px)}
 /* icons: optically centered in every button */
 button svg,.btn svg{display:block;flex:none}
-.btn,.chip,.trk{justify-content:center;line-height:1}
+.btn,.chip,.trk{justify-content:center}
 .ctl button,.zoom button,.ctl .play{display:inline-flex;align-items:center;justify-content:center;line-height:1}
 .ctl .play svg[viewBox="0 0 13 13"] path{transform:translateX(.6px)}
-.pip{line-height:1;padding-top:1px}
+/* Overpass caps sit ~0.1em above the line-box center: nudge text down, keep icons where they were */
+.btn,.trk,.ctl .play,.zoom button.w{padding-top:.21em}
+.tabs button,.seg-tabs button{padding-top:calc(7px + .21em)}
+.playbtn{padding-top:calc(9px + .21em)}
+.chip{padding-top:calc(2px + .21em)}
+.pip,.tagc,.tokchip,kbd{padding-top:.2em}
+.btn svg,.ctl .play svg,.chip svg,.trk .pip,.playbtn .pip{position:relative;top:-.105em}
+.tokchip{padding-bottom:2px}
+/* progress: one thin rail per step, vertically centered, fill glides in */
+.seg::before{top:50%;height:4px;margin-top:-2px;border:0;background:var(--rule);border-radius:2px}
+.seg .fill{left:0;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:var(--ink)}
+.seg.done .fill,.seg.cur .fill{width:100%}
+.seg.cur::before{background:var(--rule2)}
+.seg.cur.play .fill{width:0;animation:fillbar2 6.5s linear forwards}
+.seg:hover::before{background:var(--rule2)}
+@keyframes fillbar2{to{width:100%}}
 .tabs button[aria-selected=true],.seg-tabs button[aria-selected=true],.trk[aria-pressed=true]{transition-duration:var(--t)}
 /* view changes: cross-fade with a soft focus pull; the top bar holds still */
 .top{view-transition-name:topbar}
