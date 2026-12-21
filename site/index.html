@@ -497,9 +497,73 @@ table.t .nm button:hover{text-decoration-color:var(--ink)}
 @media (max-width:1399.98px){.legend .opt2{display:none}.brand .micro{display:none}}
 @media (min-width:1100px) and (max-width:1279.98px){.tabs button{padding:6px 8px;font-size:13.5px}.top{gap:10px}.btn .lbl{display:none}.btn kbd{display:none}.top-r{gap:6px}}
 @media (max-width:640px){.hero-stats{gap:18px}}
+
+/* ============================================================
+   Polish: motion system, true centering, depth
+   ============================================================ */
+:root{--ease:cubic-bezier(.2,.75,.12,1);--ease-io:cubic-bezier(.65,0,.35,1);--tf:.18s;--t:.32s;
+  --lift:0 1px 0 rgba(12,12,13,.05),0 8px 20px -12px rgba(12,12,13,.28)}
+body{text-rendering:optimizeLegibility;font-feature-settings:"kern","liga"}
+.mono,kbd,.count,.ctl+*{font-variant-numeric:tabular-nums}
+/* every control eases; presses feel physical */
+button,.btn,.chip,.trk,.playbtn,.tabs button,.seg-tabs button,.zoom button,.ctl button,.pal-list li button{
+  transition:background-color var(--tf) var(--ease),border-color var(--tf) var(--ease),color var(--tf) var(--ease),
+  box-shadow var(--t) var(--ease),transform var(--tf) var(--ease),opacity var(--t) var(--ease)}
+button:active:not(:disabled),.btn:active{transform:translateY(1px) scale(.97)}
+.btn:hover,.trk:hover,.playbtn:hover,.chip:hover,.ctl button:hover:not(:disabled),.zoom button:hover{box-shadow:var(--lift)}
+.playbtn:hover{transform:translateY(-1px)}
+.playbtn .go{transition:transform var(--t) var(--ease)}
+.playbtn:hover .go{transform:translate(2px,-2px)}
+/* icons: optically centered in every button */
+button svg,.btn svg{display:block;flex:none}
+.btn,.chip,.trk{justify-content:center;line-height:1}
+.ctl button,.zoom button,.ctl .play{display:inline-flex;align-items:center;justify-content:center;line-height:1}
+.ctl .play svg[viewBox="0 0 13 13"] path{transform:translateX(.6px)}
+.pip{line-height:1;padding-top:1px}
+.tabs button[aria-selected=true],.seg-tabs button[aria-selected=true],.trk[aria-pressed=true]{transition-duration:var(--t)}
+/* view changes: cross-fade with a soft focus pull; the top bar holds still */
+.top{view-transition-name:topbar}
+::view-transition-old(root){animation:vtOut .3s var(--ease-io) both}
+::view-transition-new(root){animation:vtIn .55s var(--ease) both}
+@keyframes vtOut{to{opacity:0;transform:scale(.988);filter:blur(3px)}}
+@keyframes vtIn{from{opacity:0;transform:scale(1.012);filter:blur(4px)}}
+@supports not (view-transition-name:none){.view.on{animation:vtIn .5s var(--ease) both}}
+/* map: opening reveal, rails draw in, smooth focus and zoom */
+#mapSvg{animation:mapIn 1.1s var(--ease) both}
+@keyframes mapIn{from{opacity:0;filter:blur(8px)}}
+#gRails .rail:not(.fb){stroke-dasharray:3200;stroke-dashoffset:3200;animation:draw 1.8s var(--ease-io) .25s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+#gSt .st{animation:stIn .7s var(--ease) both}
+#gSt .st:nth-child(3n+1){animation-delay:.35s}#gSt .st:nth-child(3n+2){animation-delay:.45s}#gSt .st:nth-child(3n){animation-delay:.55s}
+@keyframes stIn{from{opacity:0}}
+#vp{transform-origin:0 0}
+#vp.ease{transition:transform .5s var(--ease)}
+.st,.rail,.ln-case,.ln-fill,.hl{transition:opacity .45s var(--ease),stroke-width .3s var(--ease)}
+.st .body{transition:fill .25s var(--ease),stroke-width .25s var(--ease)}
+.st:hover .body{stroke-width:3.4}
+/* content enters: inspector, sheet, player text */
+#inspector>*,#sheetBody>*{animation:rise .5s var(--ease) both}
+#inspector>*>*:nth-child(2),#sheetBody>*>*:nth-child(2){animation:rise .5s var(--ease) .04s both}
+#inspector>*>*:nth-child(3),#sheetBody>*>*:nth-child(3){animation:rise .5s var(--ease) .08s both}
+#inspector>*>*:nth-child(n+4),#sheetBody>*>*:nth-child(n+4){animation:rise .5s var(--ease) .12s both}
+.pl-txt{animation:rise .45s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.seg .fill{transition:width .35s var(--ease)}
+/* overlays */
+.pal:not([hidden]){animation:fade .2s var(--ease) both;-webkit-backdrop-filter:blur(6px) saturate(1.1);backdrop-filter:blur(6px) saturate(1.1)}
+.pal:not([hidden]) .pal-box{animation:palIn .38s var(--ease) both;box-shadow:0 2px 0 var(--rule2),0 30px 60px -30px rgba(12,12,13,.35)}
+#pop:not([hidden]){animation:popIn .24s var(--ease) both;box-shadow:0 2px 0 var(--rule2),0 18px 40px -22px rgba(12,12,13,.35)}
+@keyframes fade{from{opacity:0}}
+@keyframes palIn{from{opacity:0;transform:translateY(-10px) scale(.98)}}
+@keyframes popIn{from{opacity:0;transform:translateY(4px) scale(.98)}}
+.sheet{transition:transform .42s var(--ease),visibility 0s linear .42s}
+.sheet.on{transition:transform .42s var(--ease),visibility 0s}
+:focus-visible{transition:outline-offset var(--tf) var(--ease)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
+  #gRails .rail:not(.fb){stroke-dashoffset:0}
+  ::view-transition-old(root),::view-transition-new(root){animation:none!important}
 }
 </style>
 <script>window.Prism={manual:true};</script>

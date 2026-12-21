@@ -164,8 +164,10 @@ function setHash(name) { try { history.replaceState(null, "", "#" + name); } cat
 
 function go(view, o) {
   o = o || {};
+  const swap = () => $$(".view").forEach(v => v.classList.toggle("on", v.id === "view-" + view));
+  // Cinematic cross-fade between views where the View Transitions API exists
+  if (S.view !== view && document.startViewTransition && !reduced()) document.startViewTransition(swap); else swap();
   S.view = view;
-  $$(".view").forEach(v => v.classList.toggle("on", v.id === "view-" + view));
   $$("#tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.view === view)));
   if (view !== "map") { pause(); closeSheet(); }
   if (view !== "anatomy") stopAnatomy();
@@ -432,9 +434,12 @@ function updateMapState() {
 }
 
 /* zoom and pan: a single transform on #vp */
-function applyZoom() {
+let easeT = 0;
+function applyZoom(smooth) { // CSS transform so button zooms and Fit can glide; wheel and drag stay direct
   const vp = $("#vp"); if (!vp) return;
-  vp.setAttribute("transform", "translate(" + S.zoom.x.toFixed(1) + " " + S.zoom.y.toFixed(1) + ") scale(" + S.zoom.k.toFixed(4) + ")");
+  vp.classList.toggle("ease", !!smooth && !reduced());
+  clearTimeout(easeT); if (smooth) easeT = setTimeout(() => vp.classList.remove("ease"), 520);
+  vp.style.transform = "translate(" + S.zoom.x.toFixed(1) + "px," + S.zoom.y.toFixed(1) + "px) scale(" + S.zoom.k.toFixed(4) + ")";
 }
 function svgScale() { // viewBox units -> CSS pixels with preserveAspectRatio meet
   const r = stage.getBoundingClientRect();
@@ -444,10 +449,11 @@ function fitMap() {
   const r = stage.getBoundingClientRect();
   if (!r.width || !r.height) return;
   // the viewBox already fits with "meet", so fit means the identity transform
+  const moved = S.zoom.k !== 1 || S.zoom.x || S.zoom.y;
   S.zoom.k = 1; S.zoom.x = 0; S.zoom.y = 0; S.zoom.user = false;
-  applyZoom();
+  applyZoom(moved);
 }
-function zoomAt(f, cx, cy) { // cx, cy in CSS px relative to stage
+function zoomAt(f, cx, cy, smooth) { // cx, cy in CSS px relative to stage
   const r = stage.getBoundingClientRect(), base = svgScale();
   const offX = (r.width - G.W * base) / 2, offY = (r.height - G.HT * base) / 2;
   const ux = (cx - offX) / base, uy = (cy - offY) / base; // viewBox units
@@ -455,11 +461,11 @@ function zoomAt(f, cx, cy) { // cx, cy in CSS px relative to stage
   S.zoom.x = ux - (ux - S.zoom.x) * (k1 / k0);
   S.zoom.y = uy - (uy - S.zoom.y) * (k1 / k0);
   S.zoom.k = k1; S.zoom.user = true;
-  applyZoom();
+  applyZoom(smooth);
 }
 function initMapInteraction() {
-  $("#zIn").addEventListener("click", () => { const r = stage.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2); });
-  $("#zOut").addEventListener("click", () => { const r = stage.getBoundingClientRect(); zoomAt(.8, r.width / 2, r.height / 2); });
+  $("#zIn").addEventListener("click", () => { const r = stage.getBoundingClientRect(); zoomAt(1.25, r.width / 2, r.height / 2, true); });
+  $("#zOut").addEventListener("click", () => { const r = stage.getBoundingClientRect(); zoomAt(.8, r.width / 2, r.height / 2, true); });
   $("#zFit").addEventListener("click", fitMap);
   stage.addEventListener("wheel", e => {
     if (!(e.ctrlKey || e.metaKey)) return;
