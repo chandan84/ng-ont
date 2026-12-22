@@ -77,26 +77,24 @@ Order is the suggested implementation order. All "adopted" items are implemented
 | 17 | SHACL 1.2 Rules for derived facts | Watch | Declarative inference. Still a Working Draft. | Medium | Medium | Watch | [SHACL 1.2 Rules](https://www.w3.org/TR/shacl12-rules/) |
 | 18 | QLever if the graph reaches billions of triples | Watch | Fastest open engine on Wikidata-scale benchmarks; not needed at 10,000 SOPs. | Low | Medium | Watch | [Wikidata engine benchmark](https://ceur-ws.org/Vol-4108/paper3.pdf) |
 
-## Where the data lives
+## Where the files are stored
 
-| Data | Stored in | If lost |
-|---|---|---|
-| Approved facts, all versions | Git: `release/ontology.trig`, `.ttl` | Restore from Git |
-| Column and code links | Git: `mappings/*.tsv` | Restore from Git |
-| Query copy | Fuseki, or pyoxigraph in memory | Reload the Turtle file |
-| Drafts | `drafts/` | Run the stage again |
-| Reviewer rejections | `drafts/*.rejected.json` | Gone: back up |
-| n8n workflows and history | n8n volume (SQLite by default) | Gone: back up |
-| LLM results | `.cache/` | Pay to extract again |
-| Syntax trees | files or object storage, per commit | Parse the commit again |
-| Conversion jobs | Valkey queue | Send again |
+Almost everything sits in the `ng-ont` folder on the server. Approved files are also saved to GitHub by `scripts/save_release.sh`.
 
-| Database | Verdict | Add it when |
-|---|---|---|
-| Valkey | In use, as the job queue | Already in `docker-compose.yml` |
-| Postgres | Next | A second API host, or n8n queue mode |
-| DuckDB | Optional | Analysis over thousands of tree files |
-| Neo4j | No | Heavy graph algorithms; export to it, never write to it |
+| What | On the server | Inside Docker | Kept where | Written by | If lost |
+|---|---|---|---|---|---|
+| release/: approved facts | `ng-ont/release/` | /app/release/ | Server + GitHub | The /publish step, after a reviewer approves | Restore from GitHub |
+| mappings/: approved links | `ng-ont/mappings/` | /app/mappings/ | Server + GitHub | People, after reviewing the proposals in drafts/ | Restore from GitHub |
+| schema/ and prompts/: design files | `ng-ont/schema/, ng-ont/prompts/` | /app/schema/, /app/prompts/ (built into the image) | Server + GitHub | You, or the prompt optimizer through a pull request | Restore from GitHub |
+| drafts/: waiting for review | `ng-ont/drafts/` | /app/drafts/ | Server only | The /run, /run-code and /align steps | Drafts: run the step again. Rejection reasons: gone, so back up this folder |
+| .cache/: saved llm answers | `ng-ont/.cache/extract/` | /app/.cache/extract/ | Server only | The extract step | Nothing is lost, but the LLM is paid again |
+| trees/: syntax trees of code | `ng-ont/trees/<repo>/<commit>/` | /app/trees/ (read-only) | Server only | scripts/dump_cst.py, or your own parser | Parse that commit again |
+| inbox/: copies of wiki pages | `ng-ont/inbox/` | /app/inbox/ | Server only | ngont/wiki.py | Fetch the page again |
+| snapshots/ and out/: nightly database scan | `ng-ont/snapshots/, ng-ont/out/` | out/ only, as /app/out/ | Server only | scripts/db_scan.sh, at night | Run the scan again |
+| .env: passwords and keys | `ng-ont/.env` | Read as environment variables | Server only, never in Git | You | Enter them again. Never put this file in Git |
+| Original SOP files: stay where they are | `For example s3://sops/approved/SOP-PA-003_v3.pdf` | Not copied | Outside the folder | Your document system | Your document system's own backup |
+| Fuseki: search copy | `Inside the fuseki container` | - | Outside the folder | A reload after each publish | Load release/ontology.ttl again |
+| n8n and Valkey: workflows and job queue | `Docker volume n8n_data; Valkey runs inside its container` | - | Outside the folder | n8n and the document converter | n8n: gone, so back up the volume. Valkey: send the job again |
 
 ## How quality is checked
 

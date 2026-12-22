@@ -175,8 +175,8 @@ components: [
 {id:"git", t:7, cat:"gov", n:"Git repo", s:"Tagged releases + CI",
  one:"Release files, schema, prompt and mappings live in Git; CI tests, regenerates the schema and validates every change.",
  why:"Full history of what the ontology said on any date and why. Rollback is one command.",
- how:["Commit releases with SOP ID, version and approve/reject counts.","Tag each release.","Protect main; only the pipeline account pushes releases."],
- i:"Release files", o:"Versioned history", files:[".github/workflows/ci.yml"]},
+ how:["After each publish, scripts/save_release.sh commits release/ and mappings/ with the SOP ID and version, then pushes.","Tag each release.","Protect main; only the pipeline account pushes releases."],
+ i:"Release files", o:"Versioned history", files:["scripts/save_release.sh",".github/workflows/ci.yml"]},
 {id:"fuseki", t:7, cat:"gov", n:"Apache Jena Fuseki", s:"SPARQL query server",
  one:"A free server that loads the .ttl and answers SPARQL queries over HTTP: the database for your ontology, with a small web UI.",
  why:"Agents, search and lineage ask questions rather than read the whole file. Mature and Apache-licensed; agents can also query the release in-process with pyoxigraph.",
@@ -387,7 +387,7 @@ upgrades: [
  {n:"Reviewed SOP-to-code links with a logic hash", area:"Code", impact:"High", effort:"Low", order:14, status:"adopted",
   what:"A person approves each link. A comment or layout edit leaves it alone; a logic or SOP change sends it back to review.", src:[]},
  {n:"One publisher at a time, whole-file swaps", area:"Performance", impact:"Medium", effort:"Low", order:15, status:"adopted",
-  what:"Two approvals at the same moment can no longer overwrite each other. Covers one host; several hosts need Postgres.", src:[]},
+  what:"Two approvals at the same moment can no longer overwrite each other. Covers one server.", src:[]},
  {n:"RDF 1.2 triple terms for per-fact confidence", area:"Watch", impact:"Medium", effort:"Medium", order:16, status:"watch",
   what:"Statements about statements without reification. RDF 1.2 Concepts reached Candidate Recommendation in April 2026; adopt when final.",
   src:[["W3C CR announcement","https://www.w3.org/news/2026/w3c-invites-implementations-of-rdf-1-2-concepts-and-abstract-data-model-and-rdf-1-2-semantics"]]},
@@ -399,27 +399,33 @@ upgrades: [
   src:[["Wikidata engine benchmark","https://ceur-ws.org/Vol-4108/paper3.pdf"]]}
 ],
 
-/* Where data lives. rows: [what, where, why there, if lost] ; stores: [name, verdict, short answer, add it when] */
-storage: {
- lead: "Git, plain files, Fuseki and Valkey already cover it. Git holds the approved truth. Back up two more things: reviewer rejections and n8n. The rest can be rebuilt.",
- rows: [
-  ["Approved facts, all versions","Git: release/ontology.trig and .ttl","Reviewed, diffable, easy to roll back","Restore from Git"],
-  ["Column and code links","Git: mappings/*.tsv","Changed by people, so reviewed like code","Restore from Git"],
-  ["Query copy for agents and search","Fuseki, or pyoxigraph in memory","Answers SPARQL; loads the Turtle file","Reload the file"],
-  ["Drafts waiting for review","Files in drafts/","Short-lived, one per version","Run the stage again"],
-  ["Reviewer rejections and reasons","Files in drafts/*.rejected.json","They grow the gold set","Gone. Back these up"],
-  ["n8n workflows and run history","n8n volume (SQLite by default)","Managed by n8n","Gone. Back this up"],
-  ["LLM extraction results","Files in .cache/","Named by content hash, shared by workers","Pay to extract again"],
-  ["Syntax trees","Files or object storage, per commit","About 17 times the source size in the sample; never in the graph","Parse the commit again"],
-  ["Document conversion jobs","Valkey queue","Workers pick up jobs; nothing is kept","Send the job again"]
+/* Where files are stored. kind: git = also on GitHub, srv = server only, sec = secret, out = outside the folder */
+filemap: {
+ lead: "Almost everything sits in one folder on your server: the ng-ont repo you cloned. Approved files are also saved to GitHub. Inside Docker the same folders appear under /app.",
+ places: [
+  {"id": "release", "path": "release/", "kind": "git", "title": "Approved facts", "server": "ng-ont/release/", "box": "/app/release/", "items": [["ontology.ttl", "The current approved facts. This is the file agents search."], ["ontology.trig", "Every version ever approved, with date and source."]], "by": "The /publish step, after a reviewer approves", "used": "Agents, search, the rules export", "lost": "Restore from GitHub", "file": "release/ontology.ttl"},
+  {"id": "mappings", "path": "mappings/", "kind": "git", "title": "Approved links", "server": "ng-ont/mappings/", "box": "/app/mappings/", "items": [["claims.sssom.tsv", "SOP term to database column."], ["code_links.sssom.tsv", "Code to the SOP step it implements."], ["code_profiles.json", "Settings for each programming language."]], "by": "People, after reviewing the proposals in drafts/", "used": "The /publish and /run-code steps", "lost": "Restore from GitHub", "file": "mappings/claims.sssom.tsv"},
+  {"id": "schema", "path": "schema/ and prompts/", "kind": "git", "title": "Design files", "server": "ng-ont/schema/, ng-ont/prompts/", "box": "/app/schema/, /app/prompts/ (built into the image)", "items": [["schema/sop.yaml", "The kinds of facts allowed."], ["prompts/extract.json", "The instructions given to the LLM."]], "by": "You, or the prompt optimizer through a pull request", "used": "Every run", "lost": "Restore from GitHub", "file": "schema/sop.yaml"},
+  {"id": "drafts", "path": "drafts/", "kind": "srv", "title": "Waiting for review", "server": "ng-ont/drafts/", "box": "/app/drafts/", "items": [["SOP-PA-003-v3.trig", "Facts found in one version, not approved yet."], ["SOP-PA-003-v3.rejected.json", "What reviewers rejected, and why."], ["proposed.*.tsv", "Suggested links, waiting for a person."]], "by": "The /run, /run-code and /align steps", "used": "Reviewers, through your workflow", "lost": "Drafts: run the step again. Rejection reasons: gone, so back up this folder", "file": ""},
+  {"id": "cache", "path": ".cache/", "kind": "srv", "title": "Saved LLM answers", "server": "ng-ont/.cache/extract/", "box": "/app/.cache/extract/", "items": [["3f/3f9a….json", "One file per SOP section. The name is a fingerprint of the text, prompt, model and schema."]], "by": "The extract step", "used": "The extract step, to avoid paying twice", "lost": "Nothing is lost, but the LLM is paid again", "file": ""},
+  {"id": "trees", "path": "trees/", "kind": "srv", "title": "Syntax trees of code", "server": "ng-ont/trees/<repo>/<commit>/", "box": "/app/trees/ (read-only)", "items": [["src__PriorAuthEdit.java.cst.json", "One tree per source file."]], "by": "scripts/dump_cst.py, or your own parser", "used": "The /run-code step", "lost": "Parse that commit again", "file": "scripts/dump_cst.py"},
+  {"id": "inbox", "path": "inbox/", "kind": "srv", "title": "Copies of wiki pages", "server": "ng-ont/inbox/", "box": "/app/inbox/", "items": [["884213_v7.html", "The approved version of one page."]], "by": "ngont/wiki.py", "used": "The parse step", "lost": "Fetch the page again", "file": "ngont/wiki.py"},
+  {"id": "scan", "path": "snapshots/ and out/", "kind": "srv", "title": "Nightly database scan", "server": "ng-ont/snapshots/, ng-ont/out/", "box": "out/ only, as /app/out/", "items": [["snapshots/oracle.txt", "Table and column names. Never rows."], ["out/oracle.ttl", "The same structure as an ontology."]], "by": "scripts/db_scan.sh, at night", "used": "The next scan, and column matching", "lost": "Run the scan again", "file": "scripts/db_scan.sh"},
+  {"id": "env", "path": ".env", "kind": "sec", "title": "Passwords and keys", "server": "ng-ont/.env", "box": "Read as environment variables", "items": [["DB_ORACLE_PASS, AGG_KEY, …", "Development only. Use a secrets store in production."]], "by": "You", "used": "The pipeline and the scan script", "lost": "Enter them again. Never put this file in Git", "file": ".env.example"},
+  {"id": "orig", "path": "Original SOP files", "kind": "out", "title": "Stay where they are", "server": "For example s3://sops/approved/SOP-PA-003_v3.pdf", "box": "Not copied", "items": [["SOP-PA-003_v3.pdf", "The pipeline reads it and records its location and fingerprint."]], "by": "Your document system", "used": "The parse step, once per version", "lost": "Your document system's own backup", "file": ""},
+  {"id": "fuseki", "path": "Fuseki", "kind": "out", "title": "Search copy", "server": "Inside the fuseki container", "box": "", "items": [["Dataset /sop", "A loaded copy of release/ontology.ttl."]], "by": "A reload after each publish", "used": "Agents, when FUSEKI_URL is set", "lost": "Load release/ontology.ttl again", "file": "docker-compose.yml"},
+  {"id": "n8n", "path": "n8n and Valkey", "kind": "out", "title": "Workflows and job queue", "server": "Docker volume n8n_data; Valkey runs inside its container", "box": "", "items": [["n8n_data", "Your n8n workflows, logins and run history."], ["Valkey", "Document jobs waiting for a worker."]], "by": "n8n and the document converter", "used": "Themselves", "lost": "n8n: gone, so back up the volume. Valkey: send the job again", "file": "docker-compose.yml"}
  ],
- stores: [
-  ["Valkey","In use","Yes. It is the job queue for document conversion, and nothing permanent lives there. It replaces the Redis image.","Already in docker-compose.yml"],
-  ["Postgres","Next","Not on one server. It is the first database to add: for drafts, decisions, job history and a shared publish lock, and for n8n's own data. The ontology still stays in Git.","You run a second API server, or n8n queue mode"],
-  ["DuckDB","Optional","No. It reads files with SQL and needs no server, so it suits one-off analysis of trees across many repos.","You want statistics over thousands of tree files"],
-  ["Neo4j","No","No. It would be a second copy to keep in sync, and it does not use named graphs, SHACL or Turtle natively. Call chains and impact already work in SPARQL.","You need heavy graph algorithms; export to it, never write to it"]
- ],
- src: [["RQ supports Valkey 7.2+","https://python-rq.org/"],["n8n queue mode and databases","https://docs.n8n.io/hosting/scaling/queue-mode/"]]
+ walk: [
+  ["The SOP is approved", "s3://sops/approved/SOP-PA-003_v3.pdf", "Stays in your document system", "orig"],
+  ["Its text is read", "No file", "The text is held in memory only", ""],
+  ["The LLM finds facts", ".cache/extract/3f/3f9a….json", "One file per section, on the server", "cache"],
+  ["A draft is saved", "drafts/SOP-PA-003-v3.trig", "On the server, waiting for review", "drafts"],
+  ["A reviewer decides", "drafts/SOP-PA-003-v3.rejected.json", "Rejected facts and reasons", "drafts"],
+  ["Approved facts are published", "release/ontology.trig and ontology.ttl", "Version 3 is added; version 2 stays in the .trig history", "release"],
+  ["The release is saved to Git", "The same two files on GitHub", "scripts/save_release.sh commits and pushes", "release"],
+  ["Agents can search it", "release/ontology.ttl, or its copy in Fuseki", "This is the only file agents search", "fuseki"]
+ ]
 },
 
 acronyms: {
@@ -483,7 +489,6 @@ glossary_extra: [
  ["Logic hash","Code","A fingerprint of code that ignores comments and layout.","If it changes, the code's SOP link goes back to review."],
  ["Language profile","Code","A short list naming a language's method, call, string and comment nodes.","Adding a language means adding a profile."],
  ["Undocumented rule","Code","A denial or edit in code that no approved SOP cites.","Shown as code without policy."],
- ["Property graph","Semantic web","A graph of nodes and links with attributes, as in Neo4j. It is a different model from RDF.","Not needed here."],
  ["Ontology","Semantic web","A shared, formal vocabulary: the kinds of things in your domain and how they relate.","Built from SOPs and databases, released as Turtle."],
  ["Named graph","Semantic web","A set of triples with its own IRI, so you can talk about the whole set: when it was made, from what, whether it's current.","One per SOP version and code commit."],
  ["Triple","Semantic web","One fact: subject → property → value.",""],

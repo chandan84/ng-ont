@@ -15,6 +15,7 @@ Webhook  POST /webhook/code-merged        (your Git host, on merge to main)
 
 Webhook  POST /webhook/sop-decision
   -> HTTP Request: POST http://pipeline:8000/publish
+  -> on the server (SSH node): bash scripts/save_release.sh <doc_id> <version>   (commit + push to Git)
   -> HTTP Request: PUT  http://fuseki:3030/sop/data?default   (reload release/ontology.ttl)
 
 Schedule 02:00 daily

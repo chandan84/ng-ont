@@ -47,7 +47,7 @@ curl -X POST localhost:8000/run-code -H 'content-type: application/json' \
 approval webhook -> n8n -> POST /run      parse (docling-serve) -> extract (LangExtract + cache)
                                           -> align (OntoAligner) -> SHACL -> diff vs current graph
 reviewer decision -> n8n -> POST /publish new named graph + PROV-O -> SHACL -> TriG + Turtle
-                                          -> OpenLineage event -> Git tag -> Fuseki reload
+                                          -> OpenLineage event -> save_release.sh (Git commit + push) -> Fuseki reload
 merge to main    -> n8n -> POST /run-code CST (JSON) -> CodeUnit facts (no LLM) -> SHACL -> diff + proposed SOP links
                                           -> same review and /publish as SOPs
 nightly          -> n8n -> db_scan.sh -> POST /align

@@ -155,6 +155,7 @@ const S = {
   an: { stage: 0, playing: false, sc: 0 },
   tx: { mode: "all", unit: 0, sel: null },
   upSort: { col: "", dir: 0 },
+  fm: "release",
   zoom: { k: 1, x: 0, y: 0, user: false }, sheet: false
 };
 
@@ -832,7 +833,7 @@ function renderHome() {
   '<section class="hq"><blockquote class="rv">Schema first. Grounded in the source text. <em>Nothing ships without a human.</em></blockquote>' +
   '<div class="hp">' + [["Schema first", "LinkML defines the classes once; OWL and SHACL shapes are generated from it."], ["Grounded", "Every fact carries the characters or code lines it came from."], ["Gated", "SHACL and an eval gate block bad output before a reviewer sees it."], ["Versioned", "Each SOP version and code commit is its own named graph with PROV-O provenance."]]
       .map((x, i) => '<div class="rv" style="--d:' + (i * 70) + 'ms"><h3>' + esc(x[0]) + '</h3><p>' + A(x[1]) + '</p></div>').join("") + '</div></section>' +
-  '<footer class="hf"><h2>See how it fits together.</h2><div class="hh-cta"><button type="button" class="cta" data-view="map">Open the map <span aria-hidden="true">→</span></button><button type="button" class="cta ghost" data-view="anatomy">Anatomy of a fact</button><button type="button" class="cta ghost" data-view="formats">Parsers by format</button></div></footer>' +
+  '<footer class="hf"><h2>See how it fits together.</h2><div class="hh-cta"><button type="button" class="cta" data-view="map">Open the map <span aria-hidden="true">→</span></button><button type="button" class="cta ghost" data-view="anatomy">Anatomy of a fact</button><button type="button" class="cta ghost" data-view="formats">Parsers by format</button><button type="button" class="cta ghost" data-files-open>Where files are stored</button></div></footer>' +
   '</div>';
   if ("IntersectionObserver" in window) {
     const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { root: root, threshold: .12 });
@@ -861,16 +862,20 @@ function renderUpgrades() {
       const m = UP_COMP.find(x => x[0].test(u.n));
       return '<tr><td class="num" data-l="Order">' + pad2(u.order) + '</td><td class="nm" data-l="Choice">' + esc(u.n) + (m ? '<div style="margin-top:6px">' + compChip(m[1]) + "</div>" : "") + '</td><td data-l="Area">' + esc(u.area) + '</td><td data-l="What it does" style="min-width:260px">' + A(u.what) + '</td><td data-l="Impact">' + meter(u.impact) + '</td><td data-l="Effort">' + meter(u.effort) + '</td><td data-l="Status"><span class="' + (u.status === "adopted" ? "st-ad" : "st-wa") + '">' + (u.status === "adopted" ? "In use" : "Watching") + '</span></td><td data-l="Sources">' +
         (u.src.length ? '<div class="srcs">' + u.src.map(s => '<a href="' + esc(s[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(s[0]) + "</a>").join("") + "</div>" : '<span class="pdesc">None listed</span>') + "</td></tr>";
-    }).join("") + "</tbody></table></div></div>" + storageHTML() + "</div>";
+    }).join("") + "</tbody></table></div></div>" + '<div class="tile" id="files">' + filesHTML() + "</div></div>";
 }
-function storageHTML() {
-  const X = D.storage, cls = { "In use": "ok", Next: "mid", Optional: "mid", No: "no" };
-  return '<div class="tile" id="storage"><div class="tilehead"><h2 class="disp">Where the data lives</h2></div><p class="lead tx-lead">' + A(X.lead) + "</p>" +
-    '<div class="tbl-wrap"><table class="t cards"><thead><tr><th>Data</th><th>Stored in</th><th>Why there</th><th>If lost</th></tr></thead><tbody>' +
-    X.rows.map(r => '<tr><td class="nm" data-l="Data">' + esc(r[0]) + '</td><td data-l="Stored in">' + A(r[1]) + '</td><td data-l="Why there">' + A(r[2]) + '</td><td data-l="If lost">' + A(r[3]) + "</td></tr>").join("") + "</tbody></table></div>" +
-    '<h3 class="disp st-h">Do you need another database?</h3><div class="tbl-wrap"><table class="t cards"><thead><tr><th>Database</th><th>Verdict</th><th>Answer</th><th>Add it when</th></tr></thead><tbody>' +
-    X.stores.map(r => '<tr><td class="nm" data-l="Database">' + esc(r[0]) + '</td><td data-l="Verdict"><span class="res ' + cls[r[1]] + '">' + esc(r[1]) + '</span></td><td data-l="Answer">' + A(r[2]) + '</td><td data-l="Add it when">' + A(r[3]) + "</td></tr>").join("") + "</tbody></table></div>" +
-    '<div class="srcs st-src">' + X.src.map(x => '<a href="' + esc(x[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(x[0]) + "</a>").join("") + "</div></div>";
+const FM_KIND = { git: ["ok", "Server + GitHub"], srv: ["mid", "Server only"], sec: ["no", "Server only, secret"], out: ["", "Outside the folder"] };
+function filesHTML() {
+  const X = D.filemap, cur = X.places.find(p => p.id === S.fm) || X.places[0], badge = k => '<span class="res ' + FM_KIND[k][0] + '">' + FM_KIND[k][1] + "</span>";
+  const list = (t, f) => '<div class="fm-g"><h3>' + t + "</h3>" + X.places.filter(f).map(p => '<button type="button" data-fm="' + p.id + '" aria-pressed="' + (p === cur) + '"><span><b>' + esc(p.path) + "</b><small>" + esc(p.title) + "</small></span>" + badge(p.kind) + "</button>").join("") + "</div>";
+  const row = (k, v) => v ? "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>" : "";
+  return '<div class="tilehead"><h2 class="disp">Where the files are stored</h2></div><p class="lead tx-lead">' + A(X.lead) + "</p>" +
+    '<div class="fm"><div class="fm-l">' + list("On your server, in ng-ont/", p => p.kind !== "out") + list("Somewhere else", p => p.kind === "out") + "</div>" +
+    '<div class="fm-d" aria-live="polite"><div class="fm-t"><h3 class="disp">' + esc(cur.title) + "</h3>" + badge(cur.kind) + '</div><ul>' + cur.items.map(x => "<li><code>" + esc(x[0]) + "</code><span>" + esc(x[1]) + "</span></li>").join("") + "</ul><dl>" +
+      row("On the server", "<code>" + esc(cur.server) + "</code>") + row("Inside Docker", "<code>" + esc(cur.box) + "</code>") + row("Written by", esc(cur.by)) + row("Read by", esc(cur.used)) + row("If lost", esc(cur.lost)) + "</dl>" +
+      (cur.file ? '<button type="button" class="btn" data-file="' + esc(cur.file) + '">Open ' + esc(cur.file) + " ↗</button>" : "") + "</div></div>" +
+    '<h3 class="disp st-h">Follow one SOP through the folders</h3><p class="lead tx-lead">' + A("SOP-PA-003 version 3, from approval to an agent's answer.") + '</p><div class="tbl-wrap"><table class="t cards"><thead><tr><th class="num">Step</th><th>What happens</th><th>File</th><th>Where</th></tr></thead><tbody>' +
+    X.walk.map((r, i) => '<tr><td class="num" data-l="Step">' + (i + 1) + '</td><td class="nm" data-l="What happens">' + esc(r[0]) + '</td><td data-l="File">' + (r[3] ? '<button type="button" class="fm-f" data-fm="' + r[3] + '" data-jump-fm>' + esc(r[1]) + "</button>" : esc(r[1])) + '</td><td data-l="Where">' + esc(r[2]) + "</td></tr>").join("") + "</tbody></table></div>";
 }
 
 /* ---- formats ---- */
@@ -1136,6 +1141,7 @@ function initEvents() {
     if (!q("#pop")) hidePop();
     if ((b = q("[data-copy]"))) { doCopy(b); return; }
     if ((b = q("[data-scen]"))) { S.an.sc = D.anatomy.scenarios.findIndex(x => x.id === b.dataset.scen); S.an.stage = 0; go("anatomy"); return; }
+    if (q("[data-files-open]")) { go("upgrades"); requestAnimationFrame(() => scrollToEl($("#files"), "start")); return; }
     if (q("[data-tree-open]")) { go("formats"); requestAnimationFrame(() => scrollToEl($("#treeX"), "start")); return; }
     if (q("[data-all-open]")) { document.body.classList.add("allconn"); $("#allConn").setAttribute("aria-pressed", "true"); go("map"); return; }
     if ((b = q("[data-tx]"))) { S.tx.mode = b.dataset.tx; renderTreeX(); return; }
@@ -1158,6 +1164,11 @@ function initEvents() {
     }
     if ((b = q("[data-tab]"))) { S.tab = b.dataset.tab; renderInspector(); return; }
     if ((b = q("[data-codefile]"))) { S.codeFile = b.dataset.codefile; renderInspector(); return; }
+    if ((b = q("[data-fm]"))) {
+      const jump = b.hasAttribute("data-jump-fm"); S.fm = b.dataset.fm; $("#files").innerHTML = filesHTML();
+      if (jump || isMobile()) scrollToEl($(isMobile() ? ".fm-d" : ".fm"), "start");
+      $('.fm-l [data-fm="' + S.fm + '"]').focus({ preventScroll: true }); return;
+    }
     if ((b = q("[data-sort]"))) {                 // high to low, low to high, then back to the suggested order
       const c = b.dataset.sort, o = S.upSort, sel = b.closest("th") ? "th" : ".srt-sm";
       S.upSort = o.col !== c || !o.dir ? { col: c, dir: -1 } : o.dir < 0 ? { col: c, dir: 1 } : { col: "", dir: 0 };
@@ -1240,11 +1251,44 @@ function initEvents() {
   });
 }
 
+/* ---- drag, or use arrow keys, to resize the details panel ---- */
+function initSplitter() {
+  const sp = $("#splitter"), root = document.documentElement, KEY = "ngont-panel";
+  const limits = () => [300, Math.max(300, Math.min(900, window.innerWidth - 640))];
+  const width = () => $("#inspector").getBoundingClientRect().width;
+  const aria = w => { const l = limits(); sp.setAttribute("aria-valuemin", l[0]); sp.setAttribute("aria-valuemax", l[1]); sp.setAttribute("aria-valuenow", Math.round(w)); };
+  const save = w => { try { w ? localStorage.setItem(KEY, Math.round(w)) : localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ } };
+  const set = w => { const l = limits(); w = clamp(w, l[0], l[1]); root.style.setProperty("--insp-w", w + "px"); aria(w); return w; };
+  const reset = () => { root.style.removeProperty("--insp-w"); save(0); aria(width()); };
+  let want = 0;
+  try { want = +localStorage.getItem(KEY) || 0; } catch (e) { /* storage blocked */ }
+  if (want) set(want);
+  sp.addEventListener("pointerdown", e => {
+    if (e.button) return;
+    e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.focus({ preventScroll: true });
+    const x0 = e.clientX, w0 = width(); let moved = false;
+    document.body.classList.add("splitting");
+    const move = ev => { moved = true; want = set(w0 + x0 - ev.clientX); };
+    const end = () => { document.body.classList.remove("splitting"); sp.removeEventListener("pointermove", move); if (moved) save(want); };
+    sp.addEventListener("pointermove", move);
+    sp.addEventListener("lostpointercapture", end, { once: true });
+  });
+  sp.addEventListener("dblclick", () => { want = 0; reset(); });
+  sp.addEventListener("keydown", e => {
+    const step = { ArrowLeft: 24, ArrowRight: -24 }[e.key], l = limits();
+    if (!step && !["Home", "End", "Enter"].includes(e.key)) return;
+    e.preventDefault(); e.stopPropagation();                       // the map also listens for arrow keys
+    if (e.key === "Enter") { want = 0; reset(); return; }
+    want = set(step ? width() + step : e.key === "Home" ? l[0] : l[1]); save(want);
+  });
+  window.addEventListener("resize", () => { if (want) set(want); });
+}
+
 function init() {
   $("#tabs").innerHTML = VIEWS.map(v => '<button type="button" role="tab" data-view="' + v[0] + '" aria-selected="false">' + v[1] + "</button>").join("");
   const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
   $("#palBtn kbd").textContent = mac ? "⌘K" : "Ctrl K";
-  buildMap(); initMapInteraction(); renderPlayer(); renderInspector(); renderVmap(); initEvents();
+  buildMap(); initMapInteraction(); initSplitter(); renderPlayer(); renderInspector(); renderVmap(); initEvents();
   fromHash();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { // re-measure station widths once webfonts are in
     buildMap(); fitIfNeeded();

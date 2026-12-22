@@ -856,6 +856,38 @@ th[aria-sort=ascending] .srt,th[aria-sort=descending] .srt{color:var(--ink)}
 .srt:focus-visible{outline:2px solid var(--ink);outline-offset:-1px}
 .srt-sm{display:none;gap:8px;margin:0 0 14px}.srt-sm .conn{margin:0;height:40px;padding:0 16px}
 @media (max-width:1099.98px){.srt-sm{display:flex}}
+
+/* where files are stored */
+.res:not(.ok):not(.mid):not(.no){color:#383b40;background:#f0f2f4;border-color:#c8ccd2}
+.fm{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);border:1px solid var(--rule2);border-radius:6px;background:#fff;overflow:hidden}
+.fm-l{border-right:1px solid var(--rule2)}
+.fm-g h3{margin:0;padding:14px 18px 8px;font:600 13.5px var(--body);color:#555a61}.fm-g+.fm-g{border-top:1px solid var(--rule2)}
+.fm-g button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:10px 18px;border:0;border-top:1px solid var(--rule);background:none;text-align:left;cursor:pointer;color:var(--ink)}
+.fm-g button:hover{background:var(--paper)}.fm-g button[aria-pressed=true]{background:#fbefc0}
+.fm-g b{display:block;font:600 13.5px var(--mono)}.fm-g small{display:block;margin-top:2px;font-size:13px;color:#4c5057}
+.fm-g button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.fm-d{padding:24px 28px 28px;min-width:0}
+.fm-t{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.fm-t h3{font-size:28px;margin:0}
+.fm-d ul{list-style:none;margin:18px 0 20px;padding:0}.fm-d li{padding:10px 0;border-top:1px solid var(--rule)}.fm-d li span{display:block;margin-top:3px;font-size:14.5px;line-height:1.5;color:var(--ink2)}
+.fm-d code{font:500 13px/1.5 var(--mono);overflow-wrap:anywhere}.fm-d li code{font-weight:600}
+.fm-d dl{margin:0 0 20px;border-top:1px solid var(--ink)}.fm-d dl div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;padding:9px 0;border-bottom:1px solid var(--rule);font-size:14.5px;line-height:1.45}.fm-d dt{color:#555a61}.fm-d dd{margin:0}
+.fm-f{border:0;background:none;padding:0;text-align:left;font:500 13px/1.5 var(--mono);color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--rule2);cursor:pointer;overflow-wrap:anywhere}.fm-f:hover{text-decoration-color:var(--ink)}
+.fm{overflow:clip}.fm-d{position:sticky;top:0;align-self:start}
+@media (max-width:900px){.fm-d{position:static}.fm{grid-template-columns:1fr}.fm-l{border-right:0;border-bottom:1px solid var(--rule2)}.fm-d{padding:20px 18px}.fm-d dl div{grid-template-columns:1fr;gap:2px}}
+
+/* resizable details panel */
+.view.v-map{position:relative}
+.splitter{position:absolute;z-index:6;top:0;bottom:0;right:calc(var(--insp-w) - 7px);width:14px;cursor:col-resize;touch-action:none;outline:0}
+.splitter::before{content:"";position:absolute;inset:0 6px;background:transparent;transition:background .2s}
+.splitter::after{content:"";position:absolute;top:50%;left:4px;width:6px;height:44px;margin-top:-22px;border-radius:4px;background:#fff;border:1px solid #7b8088;box-sizing:border-box;transition:background .2s,border-color .2s}
+.splitter:hover::before,.splitter:focus-visible::before,.splitting .splitter::before{background:var(--ink)}
+.splitter:hover::after,.splitter:focus-visible::after,.splitting .splitter::after{background:var(--ink);border-color:var(--ink)}
+.splitting,.splitting *{cursor:col-resize!important;user-select:none!important}
+.inspector{container-type:inline-size}
+@container (max-width:380px){.ip{padding-left:22px;padding-right:22px}.ip h2{font-size:34px}}
+.mapcol{container-type:inline-size}
+@container (max-width:900px){.map-head{flex-wrap:wrap}.map-head .legend .opt{display:none}.maptitle{font-size:24px}}
+@media (max-width:1099.98px){.splitter{display:none}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
@@ -881,9 +913,9 @@ th[aria-sort=ascending] .srt,th[aria-sort=descending] .srt{color:var(--ink)}
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-diff.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-docker.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
-<script defer src="./data.js?v=sort1"></script>
-<script defer src="./files.js?v=sort1"></script>
-<script defer src="./app.js?v=sort1"></script>
+<script defer src="./data.js?v=files2"></script>
+<script defer src="./files.js?v=files2"></script>
+<script defer src="./app.js?v=files2"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -922,6 +954,7 @@ th[aria-sort=ascending] .srt,th[aria-sort=descending] .srt{color:var(--ink)}
         </div>
         <div class="tile player" id="player" role="region" aria-label="Walkthrough player"></div>
       </div>
+      <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-label="Resize the details panel" aria-controls="inspector" tabindex="0" title="Drag to resize. Double-click to reset."></div>
       <aside class="tile inspector" id="inspector" aria-label="Component details"></aside>
       <div class="vmap" id="vmap"></div>
     </section>

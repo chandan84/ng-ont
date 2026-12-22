@@ -13,7 +13,7 @@ FILES = [
     "ngont/unity_export.py", "ngont/api.py",
     "ngont/code_tree.py", "ngont/code_links.py", "mappings/code_profiles.json", "mappings/code_links.sssom.tsv",
     "samples/code/src/PriorAuthEdit.java", "samples/code/src/auth_expiry.py", "scripts/dump_cst.py",
-    "scripts/db_scan.sh", "n8n/dedupe.js", "n8n/README.md",
+    "scripts/db_scan.sh", "scripts/save_release.sh", "n8n/dedupe.js", "n8n/README.md",
     "agents/mcp_server.py", "agents/export_rules.py",
     "queries/auth_steps.rq", "queries/lineage.rq", "queries/history.rq",
     "queries/policy_code_gaps.rq", "queries/code_impact.rq", "queries/code_units.rq",
