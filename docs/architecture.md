@@ -112,6 +112,18 @@ switched it first, the publish is redone on top of the new release. An older ver
 | n8n stops | Agents keep answering. New SOPs wait until n8n is back. |
 | The whole region is lost | Not covered by default. Copy the bucket to a second region and switch over by hand. |
 
+### Which product to use for the bucket
+
+| Product | When | Status here |
+|---|---|---|
+| Amazon S3 | You are on AWS | Recommended. [Conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) are documented; not yet run from this repo |
+| [SeaweedFS](https://github.com/seaweedfs/seaweedfs) (Apache-2.0) | Your own data center; run it on several machines | Store tests pass, versioning on and off |
+| [RustFS](https://github.com/rustfs/rustfs) (Apache-2.0) | Your own data center; a younger project | Store tests pass, versioning on and off |
+| MinIO community edition | Avoid | [Public repo archived in April 2026](https://itsfoss.com/news/minio-moves-away-from-open-source/) |
+| Azure Blob, Google Cloud Storage | Not yet | Needs a small adapter in `ngont/store.py` |
+
+For any other S3-compatible product, run `tests/test_store.py` against it first.
+
 ### Running several servers
 
 1. Create one private bucket with encryption, versioning and public access blocked. Expire old `release/<id>/`
@@ -123,7 +135,7 @@ switched it first, the publish is redone on top of the new release. An older ver
 6. n8n can stay on one server. If it stops, agents keep answering and new SOPs wait. To remove that limit,
    move n8n to Postgres and queue mode; two main n8n servers need its Enterprise plan.
 
-The store must support S3 conditional writes. Checked with RustFS and SeaweedFS (`tests/test_store.py`); not yet run on AWS itself.
+The store must support S3 conditional writes. See the table above.
 
 ## How quality is checked
 

@@ -172,8 +172,15 @@ components: [
  how:["publish() adds the approved part of a draft as a new graph and marks the old one superseded.","Each publish writes a new release folder, then switches release/current.json only if nobody switched it first.","Two servers publishing at once: the slower one starts again from the new release, so nothing is lost.","release/ontology.trig: full history. release/ontology.ttl: current view.","queries/history.rq lists every version with its approver."],
  i:"Approved triples", o:"ontology.trig + ontology.ttl", files:["ngont/release.py","ngont/store.py","ngont/graph.py","queries/history.rq"],
  up:{name:"Oxigraph", repo:"oxigraph/oxigraph", lic:"MIT or Apache-2.0"}},
-{id:"git", t:7, cat:"gov", n:"Git repo", s:"Tagged releases + CI",
- one:"Release files, schema, prompt and mappings live in Git; CI tests, regenerates the schema and validates every change.",
+{id:"bucket", t:7, cat:"gov", n:"Shared bucket", s:"Amazon S3 or SeaweedFS",
+ one:"The one place every server reads and writes: releases, drafts, decisions and saved answers. Use Amazon S3 on AWS, or SeaweedFS in your own data center.",
+ why:"It lets you run two or more servers at once and lose one without losing work. S3 can refuse a save when another server changed the file first, so no database or file lock is needed.",
+ how:["On AWS: create one private S3 bucket with encryption and versioning on, and give the servers an IAM role for it.","Set NGONT_STORE=s3://your-bucket/ng-ont on every server. Nothing else in the app changes.","In your own data center: run SeaweedFS on several machines and set S3_ENDPOINT_URL to its address.","To try it on one machine: podman compose --profile bucket up -d bucket.","Before choosing another product, run tests/test_store.py against it."],
+ opts:[["Amazon S3","If you are on AWS. Nothing to run yourself.","Recommended"],["SeaweedFS","In your own data center. Open source, Apache-2.0.","Tested"],["RustFS","Also open source, Apache-2.0. A younger project.","Tested"],["MinIO community","Its public repo was archived in April 2026.","Avoid"],["Azure Blob, Google Cloud Storage","Would need a small adapter in ngont/store.py.","Not yet"]],
+ i:"Files from every server", o:"The same files to every server", files:["ngont/store.py","tests/test_store.py","docker-compose.yml"],
+ up:{name:"SeaweedFS", repo:"seaweedfs/seaweedfs", lic:"Apache-2.0"}},
+{id:"git", t:7, cat:"gov", n:"Git repo", s:"Private copy + CI",
+ one:"Code, schema, prompts and mappings live in the app repo, where CI tests every change. A private repo keeps a copy of each release.",
  why:"Full history of what the ontology said on any date and why. Rollback is one command.",
  how:["The saver copies each new release to a private repo by itself: compose --profile saver up -d.","Keep that repo private. It holds your approved rules.","The app's own repo holds code, schema, prompts and mappings, never releases."],
  i:"Release files", o:"Versioned history", files:["scripts/save_release.sh",".github/workflows/ci.yml"]},
@@ -224,7 +231,7 @@ components: [
 edges: [
  ["sop-files","approval"],["wiki","approval"],["approval","n8n"],
  ["n8n","docling"],["n8n","tables"],["n8n","schemacrawler"],
- ["cache","litellm"],["n8n","secrets"],["code-repo","n8n"],["n8n","code-tree"],["code-tree","code-lift"],["code-lift","shacl"],["git","gaps"],["gaps","agents"],
+ ["cache","litellm"],["n8n","secrets"],["code-repo","n8n"],["n8n","code-tree"],["code-tree","code-lift"],["code-lift","shacl"],["bucket","gaps"],["gaps","agents"],
  ["secrets","schemacrawler"],["databases","schemacrawler"],["schemacrawler","ontop"],
  ["code-sets","linkml"],["docling","langextract"],["tables","shacl"],
  ["linkml","langextract"],["cache","langextract"],["litellm","langextract"],["gepa","langextract"],
@@ -232,8 +239,8 @@ edges: [
  ["linkml","shacl"],["langextract","shacl"],["align","shacl"],
  ["shacl","eval"],["eval","draft"],["schemacrawler","drift"],["drift","draft"],
  ["draft","reviewers"],["reviewers","release"],["reviewers","gepa","fb"],["eval","gepa","fb"],
- ["release","git"],["git","fuseki"],["git","rules"],["git","unity"],
- ["fuseki","agents"],["fuseki","search"],["release","lineage"]
+ ["release","bucket"],["bucket","git"],["bucket","fuseki"],["bucket","rules"],["bucket","unity"],["eval","git"],
+ ["bucket","agents"],["fuseki","search"],["release","lineage"]
 ],
 
 /* walkthroughs: [componentId, title, text, token label, artifact language, artifact] */
@@ -252,8 +259,7 @@ tracks: {
   ["draft","The draft is compared by graph","Because fact IRIs are content-addressed, the diff against v2's named graph is exact: one step reworded, one term added.","diff","json","{ \"added\": [\"sop:SOP-PA-003-6ea2bec359 sop:text \\\"Obtain prior authorization…\\\"\",\n             \"sop:PriorAuthorizationNumber a sop:Term\"],\n  \"removed\": [\"sop:SOP-PA-003-2b474bf328 sop:text \\\"Obtain auth before MRI\\\"\"] }"],
   ["reviewers","The SOP owner decides","Facts and the mapping are approved; one is rejected with a reason that becomes a gold example.","decision","json","{ \"approved\": [\"…/SOP-PA-003-6ea2bec359\", \"…/PriorAuthorizationNumber\"],\n  \"rejected\": { \"…/SOP-PA-003-77d0a1c2be\": \"Exception applies to inpatient only\" } }"],
   ["release","A new named graph becomes current","v3 is added as its own graph with a PROV-O record; v2 is marked superseded but kept. The Turtle file shows the current view.","graph","turtle","GRAPH <https://payer.example/graph/registry> {\n  <…/graph/SOP-PA-003/v3> a prov:Entity ;\n      prov:wasDerivedFrom <urn:sha256:9f2c41…> ;\n      prov:generatedAtTime \"2026-12-20T09:00:00Z\"^^xsd:dateTime ;\n      ngont:status \"current\" .\n  <…/graph/SOP-PA-003/v2> ngont:status \"superseded\" .\n}"],
-  ["git","Copied to Git","The saver copies the new release to your private releases repo. Nothing waits for it.","commit","bash","ng-ont saver: approved facts 2026-12-20T15:01:07Z\n  ontology.trig\n  ontology.ttl"],
-  ["fuseki","Fuseki picks up the new release","fuseki-sync notices the new release and loads it. People see v3 on the search page.","live","bash","Fuseki now has release 20261220T150001Z-2053ee87"],
+  ["bucket","Saved where every server can see it","The new release goes into the shared bucket, then current.json is switched to it. A copy goes to your private Git repo.","release","none","s3://your-bucket/ng-ont/release/current.json\n  → release/20261220T150001Z-2053ee87/ontology.ttl"],
   ["agents","An agent asks","A claim arrives with CPT 72148. The agent looks up that code and gets the rule with its citation.","answer","none","rules_for_code(\"72148\")\n→ Obtain prior authorization before scheduling an outpatient MRI\n  if missing: CARC 197   cited: SOP-PA-003 v3 §4. Procedure chars 8-70"]
  ]},
  db: {name:"Nightly DB scan", color:"line-b", steps:[
@@ -279,7 +285,7 @@ tracks: {
   ["draft","The diff shows one change","Reviewers see a single changed value, not the whole page.","diff","diff","- :limit-commercial sop:days 365 .\n+ :limit-commercial sop:days 180 ."],
   ["reviewers","Policy approves","A claims-policy reviewer approves with a reason.","decision","none","approved by: claims-policy   reason: matches contract amendment 2025-12"],
   ["release","A new named graph","The page version becomes its own graph with provenance back to the wiki.","TriG","none","<graph/WIKI-884213/v7>  prov:wasDerivedFrom  <wiki:884213?version=7> ;\n                       ngont:status \"current\" ."],
-  ["git","Copied to Git","The saver copies the new release to your private releases repo.","commit","bash","ng-ont saver: approved facts\n  ontology.trig   ontology.ttl"],
+  ["bucket","Saved in the shared bucket","Every server sees the new release at once. A copy goes to your private Git repo.","release","none","s3://your-bucket/ng-ont/release/<id>/ontology.trig\ns3://your-bucket/ng-ont/release/<id>/ontology.ttl"],
   ["rules","The rules engine reloads","export_rules.py writes the filing limits as CSV. The engine loads them through normal change control.","rules","json","lob,max_days,counted_from,carc,effective_from,source\ncommercial,365,date_of_service,29,2024-01-01,WIKI-884213 v6\ncommercial,180,date_of_service,29,2026-02-01,WIKI-884213 v7"]
  ]},
  codes: {name:"Code sets updated", color:"line-e", steps:[
@@ -291,7 +297,7 @@ tracks: {
   ["draft","The diff lists new links","Steps that now cite the new code show up as additions.","diff","diff","+ sop:SOP-TF-001-step-2 sop:cites_code \"29\" ."],
   ["reviewers","The coding lead approves","Code changes go to the reviewer who owns code sets.","decision","none","approved by: coding-lead"],
   ["release","Released","The codes and the new links become part of the current view.","TriG","none","sop:SOP-TF-001-step-2 a sop:Step ;\n  sop:cites_code \"29\" ."],
-  ["git","Copied to Git","The saver copies the new release to your private releases repo.","commit","bash","ng-ont saver: approved facts\n  ontology.trig   ontology.ttl"],
+  ["bucket","Saved in the shared bucket","Every server sees the new release at once. A copy goes to your private Git repo.","release","none","s3://your-bucket/ng-ont/release/<id>/ontology.trig\ns3://your-bucket/ng-ont/release/<id>/ontology.ttl"],
   ["unity","Unity Ontology bundle","unity_export.py writes a bundle that Unity Catalog can import with the same classes and codes.","bundle","none","out/unity-ontology/schema.owl.ttl\nout/unity-ontology/facts.ttl\nout/unity-ontology/manifest.json"]
  ]},
  sheet: {name:"Spreadsheet SOP approved", color:"line-f", steps:[
@@ -304,7 +310,7 @@ tracks: {
   ["draft","The diff","Reviewers see the rows that changed since v1.","diff","diff","+ :SOP-PA-011-step-3 a sop:Step ;\n+   sop:cites_code carc:197 ."],
   ["reviewers","Approved","The procedure owner approves the draft.","decision","none","approved by: um-manager"],
   ["release","Released","v2 becomes current; v1 is kept as superseded history.","TriG","none","<graph/SOP-PA-011/v2>  ngont:status \"current\" .\n<graph/SOP-PA-011/v1>  ngont:status \"superseded\" ."],
-  ["git","Copied to Git","The saver copies the new release to your private releases repo.","commit","bash","ng-ont saver: approved facts\n  ontology.trig   ontology.ttl"],
+  ["bucket","Saved in the shared bucket","Every server sees the new release at once. A copy goes to your private Git repo.","release","none","s3://your-bucket/ng-ont/release/<id>/ontology.trig\ns3://your-bucket/ng-ont/release/<id>/ontology.ttl"],
   ["fuseki","Fuseki loads it","fuseki-sync loads the new release behind the search page.","load","bash","Fuseki now has release 20261221T…"],
   ["search","People search it","A search for “missing auth” finds the step and links back to its row in the sheet.","hit","none","q=\"missing auth\"  →  SOP-PA-011 step 3   (Steps!A4)"]
  ]},
@@ -318,7 +324,7 @@ tracks: {
   ["draft","The diff and one proposed link","The package lists new units and suggests which SOP step each one implements, with the evidence.","link","none","PriorAuthEdit.requirePriorAuth  implements  SOP-PA-003 step\nconfidence 0.95   CARC 197; UM_AUTH.AUTH_ID; comment names SOP-PA-003"],
   ["reviewers","The policy owner confirms","Matching evidence is a hint. A person decides whether the code really implements the step.","decision","none","approved by: policy.owner   logic_hash: 29a93141e9efa3fa"],
   ["release","A graph for the commit","The commit gets its own named graph, next to the SOP versions.","TriG","turtle","<graph/CODE-um-edits/v3f2a9c1>  ngont:status \"current\" .\n<graph/code-links> {\n  sop:CODE-um-edits-08d4032cdd sop:implements sop:SOP-PA-003-6ea2bec359 . }"],
-  ["git","Copied to Git","The saver copies the new release to your private releases repo.","commit","bash","ng-ont saver: approved facts\n  ontology.trig   ontology.ttl"],
+  ["bucket","Saved in the shared bucket","Every server sees the new release at once. A copy goes to your private Git repo.","release","none","s3://your-bucket/ng-ont/release/<id>/ontology.trig\ns3://your-bucket/ng-ont/release/<id>/ontology.ttl"],
   ["gaps","One match, one gap","CARC 197 is covered. A second method denies with CARC 16, and no approved SOP says so.","gaps","none","implemented          197  PriorAuthEdit.requirePriorAuth\ncode without policy  16   PriorAuthEdit.requireReferringProvider"],
   ["agents","An agent cites the lines","Asked why a claim denied with CARC 16, the agent points to the code and says policy is missing.","answer","none","CODE-um-edits v3f2a9c1 src/PriorAuthEdit.java lines 28-33\nNo approved SOP cites CARC 16."]
  ]},
@@ -335,7 +341,8 @@ tracks: {
   ["gepa","GEPA reflects and evolves","GEPA reads per-example feedback (missed and invented facts), reflects, and proposes better instructions.","prompt","none","F1=0.82. Missed: ['record the prior authorization number']. Not in gold: ['obtain auth']\n→ candidate 7: \"...copy the full action phrase; include data-field nouns as terms...\""],
   ["langextract","New prompt, new cache key","The winning instructions are written to prompts/extract.json; its new hash re-extracts only what it affects.","facts","none","prompts/extract.json  version: gepa-light   hash: 4be1…\ncache: 0 hits on gold set (expected), production unchanged until merge"],
   ["shacl","Still valid","The new prompt's output passes the same SHACL shapes.","report","none","Validation Report\nConforms: True"],
-  ["eval","The gate decides","CI scores the pull request; it merges only if precision stays at or above 0.90.","score","none","precision=0.947 recall=0.902   gate 0.90 → pass   (was 0.931 / 0.874)"]
+  ["eval","The gate decides","CI scores the pull request; it merges only if precision stays at or above 0.90.","score","none","precision=0.947 recall=0.902   gate 0.90 → pass   (was 0.931 / 0.874)"],
+  ["git","The better prompt is merged","The pull request goes into the app's repo. Every server gets it with the next build.","merged","none","prompts/extract.json   reviewed, scored and merged"]
  ]}
 },
 
@@ -396,7 +403,7 @@ upgrades: [
   src:[["SQLGlot","https://github.com/tobymao/sqlglot"]]},
  {n:"Reviewed SOP-to-code links with a logic hash", area:"Code", impact:"High", effort:"Low", order:14, status:"adopted",
   what:"A person approves each link. A comment or layout edit leaves it alone; a logic or SOP change sends it back to review.", src:[]},
- {n:"One shared bucket, servers that keep nothing", area:"Storage", impact:"High", effort:"Medium", order:15, status:"adopted",
+ {n:"One shared bucket (Amazon S3 or SeaweedFS)", area:"Storage", impact:"High", effort:"Medium", order:15, status:"adopted",
   what:"Run two or more servers at once. S3 refuses a write if the file changed since it was read, so parallel publishes cannot lose work. No extra database.",
   src:[["S3 conditional writes","https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html"]]},
  {n:"Procedure codes linked to SOP steps", area:"Quality", impact:"High", effort:"Low", order:16, status:"adopted",
@@ -416,7 +423,7 @@ upgrades: [
 
 /* Where files are stored. kind: bucket | git | sec | own | tmp */
 filemap: {
- lead: "Every working file sits in one shared bucket. The servers keep nothing of their own, so you can run two or more at the same time, and add or lose one without losing work.",
+ lead: "Every working file sits in one shared bucket: Amazon S3, or SeaweedFS in your own data center. The servers keep nothing of their own, so you can run two or more at the same time, and add or lose one without losing work.",
  why: "Why a bucket and not a shared network drive? S3 can refuse a write when someone else changed the file first. That is what keeps two servers from overwriting each other, without file locks or another database. For a single server or a laptop, the same app uses a local folder instead: one setting, NGONT_STORE.",
  places: [
   {"id": "release", "path": "release/", "kind": "bucket", "title": "Approved facts", "where": "release/current.json and release/<id>/", "items": [["current.json", "Says which release is live."], ["<id>/ontology.ttl", "The approved facts right now. Agents search this file."], ["<id>/ontology.trig", "Every version ever approved: who, when, and from what."]], "by": "/publish, after a named person approves", "used": "Agents, search and the rules export", "lost": "Turn on bucket versioning. There is also a copy in Git", "file": "release/ontology.ttl"},
@@ -511,7 +518,7 @@ acronyms: {
 
 glossary_extra: [
  ["Active-active","Infrastructure","Two or more servers doing the same job at the same time. If one stops, the others carry on.","Possible because the servers keep no files of their own."],
- ["Shared bucket","Infrastructure","One place in S3, or an S3-compatible store, that every server reads and writes.","Holds releases, drafts, decisions and saved answers."],
+ ["Shared bucket","Infrastructure","One place in Amazon S3, or in an S3-compatible product such as SeaweedFS, that every server reads and writes.","Holds releases, drafts, decisions and saved answers."],
  ["Conditional write","Infrastructure","A save that goes through only if nobody changed the file since you read it.","How two servers publish safely at once."],
  ["Filing limit","Healthcare","How many days after the date of service a claim may still arrive.","A claim is judged by the limit in force on its date of service."],
  ["Code unit","Code","One method or function at one commit, with its denial codes, columns, calls and lines.","The only code fact stored in the ontology."],

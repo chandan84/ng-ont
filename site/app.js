@@ -212,7 +212,7 @@ const LAYOUT = {
   "gepa": [4, 1], "langextract": [4, 2], "align": [4, 3],
   "shacl": [4, 0], "eval": [4, 1], "drift": [4, 3],
   "draft": [3, 2], "reviewers": [3, 3],
-  "release": [2, 2], "git": [2, 3], "fuseki": [2, 4],
+  "release": [2, 1], "bucket": [2, 2], "git": [2, 3], "fuseki": [2, 4],
   "gaps": [1, 0], "lineage": [1, 1], "rules": [1, 2], "unity": [1, 3],
   "agents": [0, 3], "search": [0, 4]
 };
@@ -681,6 +681,7 @@ function overviewHTML(c) {
     '<div class="sec"><span class="micro">What goes in and out</span><div class="inout"><div><small>In</small>' + A(c.i) + '</div><div class="ar" aria-hidden="true">→</div><div><small>Out</small>' + A(c.o) + "</div></div></div>" +
     '<div class="sec"><span class="micro">Receives from</span><div class="chips">' + (from.length ? from.map(f => compChip(f[0], fbn(f[1]))).join("") : '<span class="pdesc">Nothing: this is a starting point.</span>') + "</div></div>" +
     '<div class="sec"><span class="micro">Sends to</span><div class="chips">' + (to.length ? to.map(f => compChip(f[0], fbn(f[1]))).join("") : '<span class="pdesc">Nothing: this is an end point.</span>') + "</div></div>";
+  if (c.opts) h += '<div class="sec"><span class="micro">Which product to use</span><ul class="opts">' + c.opts.map(o => "<li><b>" + esc(o[0]) + '</b><span class="res ' + ({ Recommended: "ok", Tested: "ok", Avoid: "no" }[o[2]] || "") + '">' + esc(o[2]) + "</span><small>" + A(o[1]) + "</small></li>").join("") + "</ul></div>";
   if (c.up) {
     const url = "https://github.com/" + c.up.repo, clone = "git clone " + url + ".git";
     h += '<div class="sec"><span class="micro">Upstream open-source project</span><div class="upcard"><div class="row"><b>' + esc(c.up.name) + '</b><span class="chip mono" style="min-height:22px">' + esc(c.up.lic) + "</span></div>" +
@@ -755,7 +756,7 @@ function closeSheet() { if (!S.sheet) return; S.sheet = false; applySheet(); }
    7  Views
    ============================================================ */
 /* ---- upgrades ---- */
-const UP_COMP = [[/GEPA/, "gepa"], [/OntoAligner/, "align"], [/OpenLineage/, "lineage"], [/Unity/, "unity"], [/MCP/, "agents"], [/docling/i, "docling"], [/cache/i, "cache"], [/CST/, "code-tree"], [/SQLGlot/, "code-lift"], [/SOP-to-code/, "gaps"], [/bucket/, "release"], [/Procedure codes/, "agents"], [/Approver/, "release"]];
+const UP_COMP = [[/GEPA/, "gepa"], [/OntoAligner/, "align"], [/OpenLineage/, "lineage"], [/Unity/, "unity"], [/MCP/, "agents"], [/docling/i, "docling"], [/cache/i, "cache"], [/CST/, "code-tree"], [/SQLGlot/, "code-lift"], [/SOP-to-code/, "gaps"], [/bucket/, "bucket"], [/Procedure codes/, "agents"], [/Approver/, "release"]];
 function lvl(v) { return { High: 3, Medium: 2, Low: 1 }[v] || 0; }
 
 /* ============================================================
@@ -870,7 +871,7 @@ const FM_KIND = { bucket: ["ok", "Shared bucket"], git: ["blue", "Git"], sec: ["
 function haHTML() {
   const srv = (n, last) => '<div class="ha-s"><b>' + n + "</b><span>" + (last ? "Add as many as you need" : "App, document workers, agents' tools") + "</span><small>Keeps nothing</small></div>";
   return '<div class="ha" role="img" aria-label="A load balancer sends work to two or more servers. All servers read and write one shared bucket. A copy of each release goes to Git."><div class="ha-t">n8n, claims agents and people</div><i>↓</i><div class="ha-t">Load balancer</div><i>↓</i>' +
-    '<div class="ha-r">' + srv("Server A") + srv("Server B") + srv("Server C…", true) + '</div><i>↕</i><div class="ha-b"><b>One shared bucket</b><span>Approved facts, drafts, decisions, saved answers</span></div><i>↓</i><div class="ha-t">Copy in a private Git repo</div></div>';
+    '<div class="ha-r">' + srv("Server A") + srv("Server B") + srv("Server C…", true) + '</div><i>↕</i><div class="ha-b"><b>One shared bucket</b><span>Amazon S3, or SeaweedFS in your own data center</span><span>Approved facts, drafts, decisions, saved answers</span></div><i>↓</i><div class="ha-t">Copy in a private Git repo</div></div>';
 }
 function filesHTML() {
   const X = D.filemap, cur = X.places.find(p => p.id === S.fm) || X.places[0], badge = k => '<span class="res ' + FM_KIND[k][0] + '">' + FM_KIND[k][1] + "</span>";

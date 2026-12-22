@@ -50,10 +50,19 @@ services:
     command: sh scripts/save_release.sh --watch
     profiles: [saver]
 
+  bucket:                                   # a shared bucket to try on one machine: --profile bucket
+    image: docker.io/chrislusf/seaweedfs:4.59      # for real use: Amazon S3, or SeaweedFS on several machines
+    command: server -s3 -dir=/data
+    environment: ["AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}", "AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}"]
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: ["bucket_data:/data"]
+    profiles: [bucket]
+
   n8n:                                      # one server is fine to start; see docs/architecture.md for more
     image: docker.n8n.io/n8nio/n8n
     ports: ["5678:5678"]
     volumes: ["n8n_data:/home/node/.n8n"]
 
 volumes:
+  bucket_data: {}
   n8n_data: {}
