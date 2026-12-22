@@ -737,6 +737,31 @@ table.t .nm{font:500 17px/1.3 var(--disp)}
 .ln-case{stroke:#fffefb}
 .ln-case.fresh,.ln-fill.fresh{stroke-dasharray:1;stroke-dashoffset:1;animation:lnDraw .9s var(--ease-io) forwards}
 @keyframes lnDraw{to{stroke-dashoffset:0}}
+
+/* ---- impeccable pass: neutral palette, upright display type, no side-tab accents, AA contrast ---- */
+:root{--ground:#f4f5f6;--tile:#fafafa;--tile2:#ffffff;--rule:#e2e4e7;--rule2:#c8ccd2;--ink:#111213;--ink2:#383b40;
+  --sand:#eef0f2;--lav:#eef0f5;--sage:#edf2f0;--paper:#f6f7f8}
+.zone.src{fill:#eceef1}
+.micro,.zlabel,.bandlabel,.hn span,.ip .sub,.stats span,table.t th{color:#555a61;fill:#555a61}
+.disp em,.maptitle em,.hh-t em{font-style:normal}
+.hh-t em{background:linear-gradient(transparent 70%,#f6dd7c 70%,#f6dd7c 90%,transparent 90%)}
+.hq blockquote em{font-style:normal;color:#555a61}
+.hh-art figcaption{font-style:normal;font-family:var(--body);font-size:13.5px;color:#555a61}
+.hj{border-top:1px solid var(--rule2)}
+.hj-path .gap{font-style:normal;font-family:var(--body);color:#555a61}
+.stepcard{border-left:1px solid var(--rule2);border-top:3px solid var(--ink)}
+.ld{background:#1F7A6B;color:#fff}.le{background:#6A4FA3;color:#fff}.lf{background:#C0561B;color:#fff}
+.hjs{grid-template-columns:repeat(3,1fr)}
+.conn{margin-left:6px;height:30px;padding:0 12px;border:1px solid var(--rule2);border-radius:999px;background:#fff;font:500 12.5px var(--body);color:var(--ink);cursor:pointer}
+.conn:hover{border-color:var(--ink)}
+.conn[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+body.allconn #gRails{display:block}
+body.allconn #gRails .rail{stroke:#8d939b;stroke-width:1.3;animation:none;stroke-dasharray:none;stroke-dashoffset:0}
+body.allconn #gRails .rail.fb{stroke-dasharray:4 4}
+body.allconn #gRails .rail.dim{opacity:.15}
+.legend{flex-wrap:nowrap;white-space:nowrap}
+.trk{gap:7px;padding-left:6px;padding-right:12px}
+.trk small{display:none}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
@@ -762,9 +787,9 @@ table.t .nm{font:500 17px/1.3 var(--disp)}
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-diff.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-docker.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
-<script defer src="./data.js?v=map2"></script>
-<script defer src="./files.js?v=map2"></script>
-<script defer src="./app.js?v=map2"></script>
+<script defer src="./data.js?v=lines6"></script>
+<script defer src="./files.js?v=lines6"></script>
+<script defer src="./app.js?v=lines6"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -788,9 +813,9 @@ table.t .nm{font:500 17px/1.3 var(--disp)}
       <div class="mapcol">
         <div class="tile map-tile" id="mapTile">
           <div class="map-head">
-            <h1 class="disp maptitle">From approved SOP to <em>queryable</em> ontology</h1>
-            <div class="legend" aria-hidden="true">
-              <span>Press <b>Play</b> to draw a line</span>
+            <h1 class="disp maptitle">From approved SOP to queryable ontology</h1>
+            <div class="legend">
+              <button type="button" class="conn" id="allConn" aria-pressed="false">All connections</button>
               <span class="opt"><svg width="30" height="16"><rect x="3" y="2" width="24" height="12" rx="6" fill="#fff" stroke="#0c0c0d" stroke-width="1.4"/><rect x="0.8" y="0.2" width="28.4" height="15.6" rx="7.8" fill="none" stroke="#0c0c0d" stroke-width="1"/></svg>On several lines</span>
             </div>
             <div class="zoom" role="group" aria-label="Map zoom">

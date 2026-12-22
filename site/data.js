@@ -242,6 +242,46 @@ tracks: {
   ["release","Mappings graph replaced","The approved SSSOM rows replace the mappings graph; history stays in TriG.","graph","none","{'graphs': 2, 'triples': 14}"],
   ["lineage","OpenLineage event emitted","The column-lineage facet now links the SOP term to the new column in your catalog.","lineage","json","\"columnLineage\": { \"fields\": { \"AuthExpirationDate\": { \"inputFields\": [\n  { \"namespace\": \"oracle://claims\", \"name\": \"UM_AUTH\", \"field\": \"AUTH_EXPIRY_DT\" } ] } } }"]
  ]},
+ wiki: {name:"Wiki page approved", color:"line-d", steps:[
+  ["wiki","A wiki page is approved","Claims Ops publishes version 7 of the Confluence page on timely filing limits.","HTML","none","page 884213   version 7   status: current\ntitle: Timely filing limits by line of business"],
+  ["approval","Approval fires the webhook","The workflow posts the page ID and approved version to n8n.","event","json","{ \"source\": \"wiki\", \"page_id\": \"884213\", \"version\": 7, \"approved_by\": \"ops-lead\" }"],
+  ["n8n","n8n fetches the page","wiki.py pulls exactly the approved version as HTML. The hash is new, so the run continues.","HTML","bash","fetch('884213')  →  inbox/884213_v7.html   sha256 9c1e…  (new)"],
+  ["docling","Docling reads the HTML","Docling Serve turns the headings, lists and limits table into Markdown sections.","markdown","none","## Limits by line of business\n| LOB                | Filing limit |\n| Commercial         | 180 days     |\n| Medicare Advantage | 365 days     |"],
+  ["langextract","Only the edit is re-extracted","Unchanged sections hit the cache. The edited section is extracted with character offsets.","facts","json","{ \"class\": \"rule\", \"text\": \"Commercial claims must be filed within 180 days\",\n  \"char_interval\": [412, 459] }      cache: 6 hits, 1 miss"],
+  ["shacl","Shapes pass","The new rule fact matches the generated SHACL shapes.","report","none","Validation Report\nConforms: True"],
+  ["eval","The gold set holds","Scores stay above the gate, so the draft goes to review.","score","none","precision=0.94  recall=0.90   gate 0.90 → pass"],
+  ["draft","The diff shows one change","Reviewers see a single changed value, not the whole page.","diff","diff","- :limit-commercial sop:days 365 .\n+ :limit-commercial sop:days 180 ."],
+  ["reviewers","Policy approves","A claims-policy reviewer approves with a reason.","decision","none","approved by: claims-policy   reason: matches contract amendment 2026-11"],
+  ["release","A new named graph","The page version becomes its own graph with provenance back to the wiki.","TriG","none","<graph/WIKI-884213/v7>  prov:wasDerivedFrom  <wiki:884213?version=7> ;\n                       ngont:status \"current\" ."],
+  ["git","Release commit","The Turtle and TriG files are committed as the release.","commit","bash","git commit -m \"release: WIKI-884213 v7\"   release/ontology.ttl  release/ontology.trig"],
+  ["rules","The rules engine reloads","export_rules.py turns the filing limit into a rule parameter for FACETS and HealthEdge.","rules","json","{ \"rule\": \"timely_filing\", \"lob\": \"commercial\", \"max_days\": 180,\n  \"source\": \"WIKI-884213 v7\" }"]
+ ]},
+ codes: {name:"Code sets updated", color:"line-e", steps:[
+  ["code-sets","A new code list lands","The quarterly CARC and RARC update adds new denial codes.","CSV","none","carc_2026q4.csv   +3 codes\n301, \"Missing prior authorization number\""],
+  ["linkml","The schema learns the codes","The CarcCode enum in schema/sop.yaml grows. OWL and SHACL are regenerated from it.","schema","yaml","CarcCode:\n  permissible_values:\n    '197': {description: Precertification absent}\n    '301': {description: Missing prior authorization number}"],
+  ["langextract","Extraction can cite them","The schema hash is part of the cache key, so only sections that could cite a code re-extract.","facts","none","schema hash 71a2… → 8d04…   re-extract: 14 sections   cache hits: 9,861"],
+  ["shacl","Closed shapes check every code","A fact that cites a code outside the enum would fail here.","report","none","Validation Report\nConforms: True    (cites_code ∈ CarcCode)"],
+  ["eval","The gate","Scores hold on the gold set.","score","none","precision=0.95  recall=0.91   gate 0.90 → pass"],
+  ["draft","The diff lists new links","Steps that now cite the new code show up as additions.","diff","diff","+ :SOP-PA-003-step-4 sop:cites_code carc:301 ."],
+  ["reviewers","The coding lead approves","Code changes go to the reviewer who owns code sets.","decision","none","approved by: coding-lead"],
+  ["release","Released","The codes and the new links become part of the current view.","TriG","none","carc:301 a sop:CarcCode ;\n  skos:prefLabel \"Missing prior authorization number\" ."],
+  ["git","Release commit","One commit carries the code update and every affected link.","commit","bash","git commit -m \"release: CARC 2026Q4\""],
+  ["unity","Unity Ontology bundle","unity_export.py writes a bundle that Unity Catalog can import with the same classes and codes.","bundle","none","out/unity/ontology.ttl\nout/unity/manifest.json"]
+ ]},
+ sheet: {name:"Spreadsheet SOP approved", color:"line-f", steps:[
+  ["sop-files","A spreadsheet SOP is approved","SOP-PA-011 v2 is an XLSX built on the step-table template.","XLSX","none","SOP-PA-011_v2.xlsx   sheet: Steps   template: step-table-v2"],
+  ["approval","Approval fires the webhook","The workflow posts the document, version and format.","event","json","{ \"doc_id\": \"SOP-PA-011\", \"version\": 2, \"format\": \"xlsx\" }"],
+  ["n8n","Routed to the table reader","A known template goes to tables.py, not to the LLM.","route","none","format=xlsx  template=step-table-v2  →  tables.read()"],
+  ["tables","Read exactly, no LLM","Each row maps to a step by column name, so the output is exact and repeatable.","facts","json","{ \"order\": 3, \"text\": \"Deny with CARC 197 when no auth is on file\",\n  \"cites_code\": \"197\", \"performed_by\": \"UM reviewer\" }"],
+  ["shacl","Shapes pass","Template output meets the same shapes as LLM output.","report","none","Validation Report\nConforms: True"],
+  ["eval","The gate","Template input scores perfectly against its own gold rows.","score","none","precision=1.00  recall=1.00"],
+  ["draft","The diff","Reviewers see the rows that changed since v1.","diff","diff","+ :SOP-PA-011-step-3 a sop:Step ;\n+   sop:cites_code carc:197 ."],
+  ["reviewers","Approved","The procedure owner approves the draft.","decision","none","approved by: um-manager"],
+  ["release","Released","v2 becomes current; v1 is kept as superseded history.","TriG","none","<graph/SOP-PA-011/v2>  ngont:status \"current\" .\n<graph/SOP-PA-011/v1>  ngont:status \"superseded\" ."],
+  ["git","Release commit","The release files are committed.","commit","bash","git commit -m \"release: SOP-PA-011 v2\""],
+  ["fuseki","Fuseki loads it","The release is loaded into the dataset behind search and the agent tools.","load","bash","curl -X PUT --data-binary @release/ontology.ttl \\\n  -H 'Content-Type: text/turtle' http://fuseki:3030/ngont/data   → 200"],
+  ["search","People search it","A search for “missing auth” finds the step and links back to its row in the sheet.","hit","none","q=\"missing auth\"  →  SOP-PA-011 step 3   (Steps!A4)"]
+ ]},
  tune: {name:"Prompt tuning", color:"line-c", steps:[
   ["reviewers","Rejections become examples","Each rejection with a reason is added to the gold set with the correct answer.","gold","json","{ \"source\": \"files/SOP-PA-003_v3.pdf\",\n  \"facts\": [{ \"class\": \"step\", \"text\": \"Obtain prior authorization before scheduling an outpatient MRI\" }] }"],
   ["gepa","GEPA reflects and evolves","GEPA reads per-example feedback (missed and invented facts), reflects, and proposes better instructions.","prompt","none","F1=0.82. Missed: ['record the prior authorization number']. Not in gold: ['obtain auth']\n→ candidate 7: \"...copy the full action phrase; include data-field nouns as terms...\""],

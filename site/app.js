@@ -17,11 +17,15 @@ const D = window.NGONT_DATA;
 const FILES = window.NGONT_FILES || {};
 const COMP = Object.fromEntries(D.components.map(c => [c.id, c]));
 const TIER = Object.fromEntries(D.tiers.map(t => [t.k, t]));
-const TRACKS = Object.keys(D.tracks);
+const SHORT = { sop: "SOP file", db: "Database", wiki: "Wiki", codes: "Code sets", sheet: "Spreadsheet", tune: "Tuning" };
+const TRACKS = ["sop", "db", "wiki", "codes", "sheet", "tune"].filter(k => D.tracks[k]);
 const TRACK_UI = {
   sop:  { letter: "A", cls: "la", color: "#F2B705", on: "#0c0c0d" },
   db:   { letter: "B", cls: "lb", color: "#1F4FB8", on: "#ffffff" },
-  tune: { letter: "C", cls: "lc", color: "#8A2F3B", on: "#ffffff" }
+  tune: { letter: "C", cls: "lc", color: "#8A2F3B", on: "#ffffff" },
+  wiki: { letter: "D", cls: "ld", color: "#1F7A6B", on: "#ffffff" },
+  codes:{ letter: "E", cls: "le", color: "#6A4FA3", on: "#ffffff" },
+  sheet:{ letter: "F", cls: "lf", color: "#C0561B", on: "#ffffff" }
 };
 const VIEWS = [["home", "Overview"], ["map", "Architecture"], ["upgrades", "Design choices"], ["formats", "Parsers by format"],
                ["anatomy", "Anatomy of a fact"], ["repo", "Project repo"], ["glossary", "Glossary"]];
@@ -346,7 +350,7 @@ function buildMap() {
     const [c0, c1] = TIER_COLS[t.k] || [0, 0], band = bandOf(t.k), cat = catOfTier(t.k);
     const [y0, y1] = band === "top" ? G.ZT : G.ZB, x0 = G.LEFT + c0 * G.CW + 3, w = (c1 - c0 + 1) * G.CW - 6;
     z += '<rect class="zone ' + cat + '" x="' + x0 + '" y="' + y0 + '" width="' + w + '" height="' + (y1 - y0) + '" rx="8"/>' +
-         '<text class="zlabel" x="' + (x0 + 12) + '" y="' + (y0 + 20) + '">' + pad2(t.k) + " · " + esc(t.n) + "</text>";
+         '<text class="zlabel" x="' + (x0 + 12) + '" y="' + (y0 + 20) + '">' + esc(t.n) + "</text>";
   });
   z += '<text class="bandlabel" x="' + (G.LEFT + 8) + '" y="' + (G.CHAN - 8) + '">BUILD  →  TIERS 1 TO 4, LEFT TO RIGHT</text>' +
        '<text class="bandlabel" x="' + (G.LEFT + 8) + '" y="' + (G.CHAN + 20) + '">GOVERN AND USE  ←  TIERS 5 TO 8, RIGHT TO LEFT</text>';
@@ -600,7 +604,7 @@ function moveToken(path, id, animate) {
 function renderPlayer() {
   const el = $("#player");
   const T = S.track ? D.tracks[S.track] : null, n = T ? T.steps.length : 0;
-  const chips = TRACKS.map(k => '<button type="button" class="trk" data-track="' + k + '" aria-pressed="' + (S.track === k) + '" aria-label="Line ' + trackLetter(k) + ": " + esc(trackName(k)) + ", " + D.tracks[k].steps.length + ' steps"><span class="pip ' + TRACK_UI[k].cls + '">' + trackLetter(k) + '</span><span class="nm">' + esc(trackName(k)) + "</span><small>" + D.tracks[k].steps.length + "</small></button>").join("");
+  const chips = TRACKS.map(k => '<button type="button" class="trk" data-track="' + k + '" aria-pressed="' + (S.track === k) + '" aria-label="Line ' + trackLetter(k) + ": " + esc(trackName(k)) + ", " + D.tracks[k].steps.length + ' steps"><span class="pip ' + TRACK_UI[k].cls + '">' + trackLetter(k) + '</span><span class="nm">' + esc(SHORT[k] || trackName(k)) + "</span></button>").join("");
   const playIcon = S.playing
     ? '<svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><rect x="2" y="1" width="3" height="11" fill="#0c0c0d"/><rect x="8" y="1" width="3" height="11" fill="#0c0c0d"/></svg><span class="t">Pause</span>'
     : '<svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M3 1.5v10l8-5z" fill="#0c0c0d"/></svg><span class="t">Play</span>';
@@ -614,7 +618,7 @@ function renderPlayer() {
     h += '<div class="pl-body" aria-live="polite"><div class="pl-txt"><div class="pl-title">' + esc(s[1]) + '</div><div class="pl-text">' + A(s[2]) + '</div></div><div class="pl-tok"><span class="tokchip" title="What this step passes along">' + esc(s[3]) + "</span>" +
       '<button type="button" class="btn sm mob-only" data-comp="' + s[0] + '">Details ↗</button></div></div>';
   } else {
-    h += '<div class="pl-body" aria-live="polite"><div class="pl-txt"><div class="pl-title">Ride a line through the system</div><div class="pl-empty">Pick Line A, B or C. A token travels along the line and each stop shows what is passed along, and why.  Use ← → to step, Space to play or pause.</div></div></div>';
+    h += '<div class="pl-body" aria-live="polite"><div class="pl-txt"><div class="pl-title">Ride a line through the system</div><div class="pl-empty">Pick a line. A token travels along the line and each stop shows what is passed along, and why.  Use ← → to step, Space to play or pause.</div></div></div>';
   }
   el.innerHTML = h;
   $$(".mob-only", el).forEach(b => { b.hidden = !isMobile(); });
@@ -640,8 +644,8 @@ function introHTML() {
   const newN = D.components.filter(c => c.tag === "new").length, upN = D.components.filter(c => c.tag === "upgraded").length;
   return '<div class="ip"><span class="micro">How to read this map</span><h2 class="disp">Follow one SOP from approval to answer</h2>' +
     '<ul class="howto"><li>Each station is a component. Select one to see what it is, how to use it and its code.</li>' +
-    "<li>Connectors stay hidden until you ride a line. Press Play and each one draws in as the token passes, so only the path in use is on screen.</li>" +
-    "<li>The three colored lines are guided rides. A token travels the line and shows what each step passes along.</li>" +
+    "<li>Connectors stay hidden until you ride a line. Each one draws in as the token passes.</li><li>Every source has its own line: A SOP files, B databases, D wiki pages, E code sets, F spreadsheets. Line C is the prompt-tuning feedback loop.</li><li>Turn on All connections to see every link at once, then select a station to isolate its own links.</li>" +
+    "<li>The colored lines are guided rides. A token travels the line and shows what each step passes along.</li>" +
     "<li>A station with a double ring sits on more than one line. Colored dots under a station name its lines.</li>" +
     "<li>The top band builds the ontology (tiers 1 to 4). The bottom band checks, reviews, publishes and uses it (tiers 5 to 8).</li></ul>" +
     '<span class="micro">Ride a line</span><div class="playbtns" style="margin-top:8px">' +
@@ -797,7 +801,7 @@ function renderHome() {
   const ups = upstreamRepos().length;
   const byTier = k => D.components.filter(c => c.t === k);
   const stages = D.tiers.map((t, i) =>
-    '<li class="hs rv" style="--d:' + (i * 60) + 'ms"><span class="hs-n">' + pad2(t.k) + '</span><h3>' + esc(t.n) + '</h3><p>' + esc(t.s) + '</p><div class="hs-c">' +
+    '<li class="hs rv" style="--d:' + (i * 60) + 'ms"><h3>' + esc(t.n) + '</h3><p>' + esc(t.s) + '</p><div class="hs-c">' +
     byTier(t.k).map(c => '<button type="button" data-comp="' + c.id + '">' + esc(c.n) + "</button>").join("") + "</div></li>").join("");
   const rides = TRACKS.map(k => { const st = D.tracks[k].steps, u = TRACK_UI[k];
     return '<article class="hj rv" style="--lc:' + u.color + '"><div class="hj-top"><span class="pip ' + u.cls + '">' + u.letter + '</span><span class="micro">Line ' + u.letter + " · " + st.length + ' stops</span></div>' +
@@ -806,7 +810,6 @@ function renderHome() {
   root.innerHTML =
   '<div class="home">' +
   '<header class="hh"><div class="hh-copy">' +
-    '<div class="micro rv" style="--d:0ms">NG-ONT &nbsp;·&nbsp; Open-source pipeline &nbsp;·&nbsp; Healthcare claims</div>' +
     '<h1 class="hh-t rv" style="--d:80ms">Approved procedures, turned into a <em>governed</em> ontology.</h1>' +
     '<p class="hh-d rv" style="--d:160ms">' + A("Every approved SOP, wiki page and database schema becomes reviewed, versioned Turtle. Every fact traces back to the sentence it came from, and nothing ships until a person approves it.") + '</p>' +
     '<div class="hh-cta rv" style="--d:240ms"><button type="button" class="cta" data-view="map">Explore the architecture <span aria-hidden="true">→</span></button>' +
@@ -816,11 +819,11 @@ function renderHome() {
   '<section class="hn"><div><b>' + D.components.length + '</b><span>components on the map</span></div><div><b>' + ups + '</b><span>open-source projects reused</span></div><div><b>' + D.formats.length + '</b><span>input formats read</span></div><div><b>1</b><span>output: reviewed Turtle</span></div></section>' +
   '<section class="hsec"><div class="hsec-h"><span class="micro">The pipeline</span><h2>Eight stages, from source to answer</h2><p>' + A("The top half builds the ontology. The bottom half checks it, puts it in front of reviewers, releases it, and serves it to agents, rules and people. Select any component to open it on the map.") + '</p></div>' +
   '<ol class="hstages">' + stages + '</ol></section>' +
-  '<section class="hsec"><div class="hsec-h"><span class="micro">Guided rides</span><h2>Three lines through the system</h2><p>Each line is a narrated walkthrough. A token travels stop to stop and shows exactly what is passed along, with real inputs and code.</p></div>' +
+  '<section class="hsec"><div class="hsec-h"><span class="micro">Guided rides</span><h2>A line for every source</h2><p>Each line is a narrated walkthrough. A token travels stop to stop and shows exactly what is passed along, with real inputs and code.</p></div>' +
   '<div class="hjs">' + rides + '</div></section>' +
   '<section class="hq"><blockquote class="rv">Schema first. Grounded in the source text. <em>Nothing ships without a human.</em></blockquote>' +
   '<div class="hp">' + [["Schema first", "LinkML defines the classes once; OWL and SHACL shapes are generated from it."], ["Grounded", "Every extracted fact carries the character span it came from."], ["Gated", "SHACL and an eval gate block bad output before a reviewer sees it."], ["Versioned", "Each SOP version is its own named graph with PROV-O provenance."]]
-      .map((x, i) => '<div class="rv" style="--d:' + (i * 70) + 'ms"><span class="hs-n">' + pad2(i + 1) + '</span><h3>' + esc(x[0]) + '</h3><p>' + A(x[1]) + '</p></div>').join("") + '</div></section>' +
+      .map((x, i) => '<div class="rv" style="--d:' + (i * 70) + 'ms"><h3>' + esc(x[0]) + '</h3><p>' + A(x[1]) + '</p></div>').join("") + '</div></section>' +
   '<footer class="hf"><h2>See how it fits together.</h2><div class="hh-cta"><button type="button" class="cta" data-view="map">Open the map <span aria-hidden="true">→</span></button><button type="button" class="cta ghost" data-view="anatomy">Anatomy of a fact</button><button type="button" class="cta ghost" data-view="formats">Parsers by format</button></div></footer>' +
   '</div>';
   if ("IntersectionObserver" in window) {
@@ -1042,6 +1045,7 @@ function initEvents() {
     if (!q("#pop")) hidePop();
     if ((b = q("[data-copy]"))) { doCopy(b); return; }
     if ((b = q("[data-ride]"))) { startTrack(b.dataset.ride); return; }
+    if ((b = q("#allConn"))) { const on = !document.body.classList.contains("allconn"); document.body.classList.toggle("allconn", on); b.setAttribute("aria-pressed", String(on)); return; }
     if ((b = q("[data-view]"))) { go(b.dataset.view); return; }
     if ((b = q("[data-comp]"))) { selectComp(b.dataset.comp, "user"); return; }
     if ((b = q("[data-file]"))) { openFile(b.dataset.file); return; }
