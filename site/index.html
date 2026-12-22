@@ -848,6 +848,14 @@ body.allconn #gRails .rail.dim{opacity:.15}
 .lk-path{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;border:1px solid var(--kl);background:var(--kb);border-radius:6px;padding:8px 12px;font:500 12.5px/1.4 var(--mono)}
 .lk-path b{font:600 13px var(--body);color:var(--k);margin-right:4px}.lk-path i{font-style:normal;color:#555a61}
 @media (max-width:900px){.lk li{grid-template-columns:1fr;gap:10px;justify-items:start}.lk-w{width:100%;box-sizing:border-box}.lk-w::before,.lk-w::after{display:none}.lk-a::before{content:"→ ";color:#555a61}}
+
+/* sortable columns */
+.srt{display:inline-flex;align-items:center;gap:6px;margin:-6px -8px;padding:6px 8px;border:0;border-radius:4px;background:none;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;cursor:pointer;white-space:nowrap}
+.srt span{font:600 13px/1 var(--body);letter-spacing:0}.srt:hover{color:var(--ink);background:var(--paper)}
+th[aria-sort=ascending] .srt,th[aria-sort=descending] .srt{color:var(--ink)}
+.srt:focus-visible{outline:2px solid var(--ink);outline-offset:-1px}
+.srt-sm{display:none;gap:8px;margin:0 0 14px}.srt-sm .conn{margin:0;height:40px;padding:0 16px}
+@media (max-width:1099.98px){.srt-sm{display:flex}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
@@ -873,9 +881,9 @@ body.allconn #gRails .rail.dim{opacity:.15}
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-diff.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-docker.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
-<script defer src="./data.js?v=look1"></script>
-<script defer src="./files.js?v=look1"></script>
-<script defer src="./app.js?v=look1"></script>
+<script defer src="./data.js?v=sort1"></script>
+<script defer src="./files.js?v=sort1"></script>
+<script defer src="./app.js?v=sort1"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

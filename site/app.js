@@ -154,6 +154,7 @@ const S = {
   glossQ: "", glossGroup: "All", glossFocus: null, upArea: "All",
   an: { stage: 0, playing: false, sc: 0 },
   tx: { mode: "all", unit: 0, sel: null },
+  upSort: { col: "", dir: 0 },
   zoom: { k: 1, x: 0, y: 0, user: false }, sheet: false
 };
 
@@ -842,15 +843,20 @@ function renderHome() {
 function renderUpgrades() {
   const U = D.upgrades.slice().sort((a, b) => a.order - b.order);
   const areas = ["All"].concat(Array.from(new Set(U.map(u => u.area))));
-  const rows = U.filter(u => S.upArea === "All" || u.area === S.upArea);
+  const so = S.upSort, rows = U.filter(u => S.upArea === "All" || u.area === S.upArea);
+  if (so.dir) rows.sort((a, b) => so.dir * (lvl(a[so.col]) - lvl(b[so.col])) || a.order - b.order);     // ties keep the suggested order
+  const sortTh = (c, t) => { const on = so.dir && so.col === c;
+    return '<th aria-sort="' + (on ? (so.dir < 0 ? "descending" : "ascending") : "none") + '"><button type="button" class="srt" data-sort="' + c + '">' + t + '<span aria-hidden="true">' + (on ? (so.dir < 0 ? "↓" : "↑") : "↕") + "</span></button></th>"; };
+  const sortSm = '<div class="srt-sm" role="group" aria-label="Sort">' + ["impact", "effort"].map(c => { const on = so.dir && so.col === c;
+    return '<button type="button" class="conn" data-sort="' + c + '" aria-pressed="' + !!on + '">' + (c === "impact" ? "Impact " : "Effort ") + (on ? (so.dir < 0 ? "↓" : "↑") : "↕") + "</button>"; }).join("") + "</div>";
   const adopted = U.filter(u => u.status === "adopted").length, watch = U.length - adopted;
   const meter = v => '<span class="lv"><span class="meter" data-lv="' + lvl(v) + '" aria-hidden="true"><i></i><i></i><i></i></span>' + esc(v) + "</span>";
   $("#view-upgrades").innerHTML = '<div class="pg">' +
     '<div class="tile hero"><span class="micro">Architecture notes</span><h1 class="disp">' + esc(D.verdict.title) + '</h1><p class="lead">' + A(D.verdict.body) + "</p>" +
     '<div class="hero-stats"><div><b>' + adopted + "</b><span>in use</span></div><div><b>" + watch + "</b><span>on the watch list</span></div><div><b>" + (areas.length - 1) + "</b><span>areas</span></div></div></div>" +
     '<div class="tile"><div class="tilehead"><h2 class="disp">Design choices</h2><span class="sp"></span><div class="segctl" role="group" aria-label="Filter by area">' +
-    areas.map(a => '<button type="button" data-area="' + esc(a) + '" aria-pressed="' + (S.upArea === a) + '">' + esc(a) + '<span class="n">' + (a === "All" ? U.length : U.filter(u => u.area === a).length) + "</span></button>").join("") + "</div></div>" +
-    '<div class="tbl-wrap"><table class="t cards"><thead><tr><th class="num">Order</th><th>Choice</th><th>Area</th><th>What it does</th><th>Impact</th><th>Effort</th><th>Status</th><th>Sources</th></tr></thead><tbody>' +
+    areas.map(a => '<button type="button" data-area="' + esc(a) + '" aria-pressed="' + (S.upArea === a) + '">' + esc(a) + '<span class="n">' + (a === "All" ? U.length : U.filter(u => u.area === a).length) + "</span></button>").join("") + "</div></div>" + sortSm +
+    '<div class="tbl-wrap"><table class="t cards"><thead><tr><th class="num">Order</th><th>Choice</th><th>Area</th><th>What it does</th>' + sortTh("impact", "Impact") + sortTh("effort", "Effort") + '<th>Status</th><th>Sources</th></tr></thead><tbody>' +
     rows.map(u => {
       const m = UP_COMP.find(x => x[0].test(u.n));
       return '<tr><td class="num" data-l="Order">' + pad2(u.order) + '</td><td class="nm" data-l="Choice">' + esc(u.n) + (m ? '<div style="margin-top:6px">' + compChip(m[1]) + "</div>" : "") + '</td><td data-l="Area">' + esc(u.area) + '</td><td data-l="What it does" style="min-width:260px">' + A(u.what) + '</td><td data-l="Impact">' + meter(u.impact) + '</td><td data-l="Effort">' + meter(u.effort) + '</td><td data-l="Status"><span class="' + (u.status === "adopted" ? "st-ad" : "st-wa") + '">' + (u.status === "adopted" ? "In use" : "Watching") + '</span></td><td data-l="Sources">' +
@@ -1152,6 +1158,12 @@ function initEvents() {
     }
     if ((b = q("[data-tab]"))) { S.tab = b.dataset.tab; renderInspector(); return; }
     if ((b = q("[data-codefile]"))) { S.codeFile = b.dataset.codefile; renderInspector(); return; }
+    if ((b = q("[data-sort]"))) {                 // high to low, low to high, then back to the suggested order
+      const c = b.dataset.sort, o = S.upSort, sel = b.closest("th") ? "th" : ".srt-sm";
+      S.upSort = o.col !== c || !o.dir ? { col: c, dir: -1 } : o.dir < 0 ? { col: c, dir: 1 } : { col: "", dir: 0 };
+      const st = $("#view-upgrades").scrollTop; renderUpgrades(); $("#view-upgrades").scrollTop = st;
+      $("#view-upgrades " + sel + ' [data-sort="' + c + '"]').focus({ preventScroll: true }); return;
+    }
     if ((b = q("[data-area]"))) { S.upArea = b.dataset.area; renderUpgrades(); return; }
     if ((b = q("[data-group]"))) { S.glossGroup = b.dataset.group; renderGlossary(); return; }
     if ((b = q("[data-ansc]"))) { stopAnatomy(); S.an.sc = +b.dataset.ansc; S.an.stage = 0; renderAnatomy(); return; }
