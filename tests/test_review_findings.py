@@ -164,6 +164,43 @@ def test_links_of_a_failed_change_are_taken_back(as_, live, facts_v3, monkeypatc
     assert not rules.for_code("70553") and rules.for_code("72148")
 
 
+def test_an_unexpected_error_leaves_a_change_that_can_be_closed(as_, live, monkeypatch):
+    cid = as_("vic@x.co").post("/api/amend", json={"fact": STEP, "reason": "memo", "requires_auth": False}).json()["change"]
+    monkeypatch.setattr(release, "update", lambda c: (_ for _ in ()).throw(OSError("bucket")))
+    assert both(as_, cid).status_code == 503
+    assert vote(as_("bob@x.co"), cid, "reject").json()["status"] == "rejected"
+
+
+def test_links_that_are_live_but_not_saved_are_finished_by_a_retry(as_, live, monkeypatch):
+    cid = as_("ann@x.co").post("/api/procedures", json={"fact": STEP, "codes": ["70553"]}).json()["change"]
+    real = gov._merge_links
+    monkeypatch.setattr(gov, "_merge_links", lambda c, by: (_ for _ in ()).throw(OSError("bucket")))
+    assert both(as_, cid).status_code == 503 and "70553" not in mapping("service_codes.tsv")
+    assert vote(as_("bob@x.co"), cid, "reject").status_code == 409       # it is live, so it cannot be called rejected
+    monkeypatch.setattr(gov, "_merge_links", real)
+    assert as_("bob@x.co").post(f"/api/changes/{cid}/publish").json()["status"] == "published"
+    assert "70553" in mapping("service_codes.tsv") and rules.for_code("70553")
+
+
+def test_publishing_twice_at_once_publishes_once(as_, live):
+    from concurrent.futures import ThreadPoolExecutor
+
+    cid = as_("vic@x.co").post("/api/amend", json={"fact": STEP, "reason": "memo", "requires_auth": False}).json()["change"]
+    vote(as_("bob@x.co"), cid)
+    with db.session() as s:
+        c = s.get(db.Change, cid)
+        c.status = "publishing"
+    with ThreadPoolExecutor(4) as pool:
+        assert {r["status"] for r in pool.map(lambda _: gov.publish(cid), range(4))} == {"published"}
+    assert [a["action"] for a in as_("aud@x.co").get("/api/audit").json()].count("change.published") == 2      # this one, and the one of the fixture
+
+
+def test_a_correction_of_replaced_content_is_refused_even_with_the_same_version(as_, live, facts_v3):
+    a = as_("vic@x.co").post("/api/amend", json={"fact": STEP, "reason": "memo", "requires_auth": False}).json()["change"]
+    assert both(as_, draft(facts_v3[1:], "3")).json()["status"] == "published"
+    assert both(as_, a).status_code == 409
+
+
 def test_a_change_cannot_be_closed_while_it_goes_live(as_, live, monkeypatch):
     cid = as_("vic@x.co").post("/api/amend", json={"fact": STEP, "reason": "memo", "requires_auth": False}).json()["change"]
     real = release.update
@@ -303,7 +340,8 @@ def test_no_text_field_stores_patient_data(as_, live, facts_v3):
     "Member ID | ABC123456", "DOB | 01/02/1960", "MRN | 0012345", "SSN: 123456789", "SSN 123 45 6789", "Date of birth: 1 January 1960", "born on 3rd March 1971",
     "| Name | Member ID |\n|---|---|\n| x | ABC123456 |", "member_id,dob,plan\nABC123456,1960-01-02,gold", "Name\tMRN\nx\t0012345", "a;SSN\nb;123456789",
     "# Sheet 1\nPlan | Date of birth\ngold | 1960-01-02 00:00:00", "**Patient number:** 99887766", "DOB: 1/2/60", "Patient DOB,x\n01/02/1960,1", "Plan | Member SSN\ngold | 123456789",
-    "Member ID Number | x\nABC123456 | y", "Date of Birth (DOB) | x\n01/02/1960 | y", "a,patient_mrn\nb,0012345", "MRN: 72148"])
+    "Member ID Number | x\nABC123456 | y", "Date of Birth (DOB) | x\n01/02/1960 | y", "a,patient_mrn\nb,0012345", "MRN: 72148",
+    "Member ID | Notes\nABC123456 | Member ID verified\nDEF123456 | ok", "MRN | 12345", "MRN_12345", "Name | MRN\nx | 12345"])
 def test_patient_data_in_common_forms(text):
     assert privacy.scan(text)
 
@@ -311,7 +349,7 @@ def test_patient_data_in_common_forms(text):
 @pytest.mark.parametrize("text", [
     "Check the member ID, then CPT 72148.", "Enter the subscriber ID, 2026-11-30 at the latest.", "Field | Type\nMember ID | text\nPlan | number", "Member ID, plan, date\nmust match, always, 2026-01-01",
     "Code | Meaning\n197 | No authorization", "Social Security number is required", "Limit applies from 1 February 2026", "Call 5551234567 for help",
-    "Enter the MRN, CPT-72148", "Member ID, HCPCS-J1885", "MRN | 10-digit number", "MRN | 72148"])
+    "Enter the MRN, CPT-72148", "Member ID, HCPCS-J1885", "MRN | 10-digit number", "Codes needing an MRN | Note\n72148 | x"])
 def test_policy_text_is_not_mistaken_for_patient_data(text):
     assert not privacy.scan(text)
 
@@ -363,6 +401,67 @@ def test_wiki_tables_keep_their_rows():
     assert privacy.scan(text.replace("y", "")) and "Name" in text.splitlines()[0] and "Member ID" in text.splitlines()[0] and text.splitlines()[-1] == "After"
 
 
+@pytest.mark.parametrize("page, want", [
+    ("<table><tr><th>Member ID</th><th>x</th></tr><tr><td>ABC<span>123456</span></td><td>721<b>48</b></td></tr></table>", "Member ID | x\nABC123456 | 72148"),
+    ("<table><tr><td>x<td>y</table><h1>Filing</h1><p>One</p>", "x | y\n\n# Filing\n\nOne"),
+    ("<table><tr><td><h1>Filing</h1><p>One</p><h2>Two</h2><p>x</p></td></tr></table>", "# Filing\n\nOne\n\n## Two\n\nx"),
+    ("<table><tr><td><div>CPT 72148</div>Requires auth</td><td>b</td></tr></table>", "CPT 72148 Requires auth | b"),
+    ("<table><tr><td>a</td><td><table><tr><th>Member ID</th><th>n</th></tr><tr><td>ABC123456</td><td>1</td></tr></table></td></tr></table>", "a\nMember ID | n\nABC123456 | 1"),
+    ("<p>a</p><table><tr><td>open", "a\nopen"), ("<tr><td>no table</td></tr><p>b</p>", "no table\nb")])
+def test_html_tables(page, want):
+    assert "\n".join(x for x in sources.html_to_markdown(page).splitlines() if x) == "\n".join(x for x in want.splitlines() if x)
+
+
+def test_identifiers_in_office_tables_with_line_breaks():
+    import docx
+    from docx.oxml import parse_xml
+    from openpyxl import Workbook
+    from pptx import Presentation
+
+    def word(change):
+        d, f = docx.Document(), io.BytesIO()
+        change(d)
+        d.save(f)
+        return sources.to_markdown("a.docx", f.getvalue())
+
+    def table(d, move=False):
+        t = d.add_table(2, 3)
+        for c, x in zip(t._cells, ("Name", "", "Member ID", "x\ny", "z", "ABC123456")):
+            c.text = x
+        t.cell(0, 0).merge(t.cell(0, 1))
+        if move:                                                         # into a content control, which python-docx does not show
+            d.element.body.insert(0, box := parse_xml('<w:sdt xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:sdtContent/></w:sdt>'))
+            box[0].append(t._tbl)
+    for move in (False, True):
+        text = word(lambda d: table(d, move))
+        assert "Name |  | Member ID\nx y | z | ABC123456" in text and text.count("ABC123456") == 1 and privacy.scan(text)
+
+    def deleted(d):
+        w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+        d.add_paragraph("Fine")._p.append(parse_xml(f'<w:del {w} w:id="1" w:author="a"><w:r><w:delText>MRN: 0012345</w:delText></w:r></w:del>'))
+    with pytest.raises(sources.PatientData, match="Track Changes"):
+        word(deleted)
+
+    b, f = Workbook(), io.BytesIO()
+    for row in (("Name", "Member ID"), ("x\ny", "ABC123456")):
+        b.active.append(row)
+    b.active.oddHeader.center.text = "HEADER-1"
+    b.save(f)
+    text = sources.to_markdown("a.xlsx", f.getvalue())
+    assert privacy.scan(text) and "HEADER-1" in text
+    assert privacy.scan(sources.to_markdown("a.csv", b'Name,Member ID\n"x\ny",ABC123456\n'))
+
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.opc.package import Part
+    from pptx.opc.packuri import PackURI
+    p, f = Presentation(), io.BytesIO()
+    s = p.slides.add_slide(p.slide_layouts[6])
+    x = b'<p:cmLst xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cm><p:text>MRN: 0012345</p:text></p:cm></p:cmLst>'
+    s.part.relate_to(Part(PackURI("/ppt/comments/comment1.xml"), "application/xml", p.part.package, x), RT.COMMENTS)
+    p.save(f)
+    assert privacy.scan(sources.to_markdown("a.pptx", f.getvalue()))
+
+
 def test_word_hyphens_and_diagrams():
     import docx
     from docx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -385,10 +484,11 @@ def test_pages_without_text_are_reported(monkeypatch):
     import pypdf
 
     words = "Claims need prior authorization here."
-    monkeypatch.setattr(pypdf, "PdfReader", lambda f: NS(pages=[NS(extract_text=lambda t=t: t) for t in (words, "", words)], get_fields=lambda: {"mrn": {"/V": "0012345"}, "s": {"/FT": "/Sig", "/V": {"/Contents": b"SIGNED"}}}))
+    monkeypatch.setattr(pypdf, "PdfReader", lambda f: NS(pages=[NS(extract_text=lambda t=t: t) for t in (words, "", words)], get_fields=lambda: {"mrn": {"/V": "0012345"}, "s": {"/FT": "/Sig", "/V": {"/Contents": b"SIGNED"}},
+                                                                                            "l": {"/V": ["Gold", b"Silver"]}, "odd": {"/V": {}}, "z": {"/V": {"a": 1}}}))
     notes = []
     text = sources.to_markdown("a.pdf", b"x", notes)
-    assert notes and "Page 2" in notes[0] and "0012345" in text and "SIGNED" not in text and privacy.scan(text)
+    assert notes and "Page 2" in notes[0] and "0012345" in text and "SIGNED" not in text and "l: Gold, Silver" in text and "field z" in notes[-1] and privacy.scan(text)
 
 
 def test_a_refused_pdf_leaves_no_copy(as_, monkeypatch):
@@ -450,7 +550,10 @@ def test_a_wiki_page_that_was_emptied_is_reported_while_its_old_version_waits(as
     c = wiki(monkeypatch, pages)
     sources.sync_confluence(c, "system")
     pages["104"] = (6, "<p>Nothing here</p>")
-    assert "version 5 still waits" in sources.sync_confluence(c, "system")["failed"][0]
+    assert "version 5 is still open" in sources.sync_confluence(c, "system")["failed"][0]
+    with db.session() as s:
+        s.query(db.Change).one().status = "failed"
+    assert "version 5 is still open" in sources.sync_confluence(c, "system")["failed"][0]
 
 
 def test_two_databases_of_one_kind_stay_apart(as_, monkeypatch, tmp_path):

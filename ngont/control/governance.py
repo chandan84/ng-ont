@@ -12,16 +12,19 @@ import json
 import logging
 import os
 import re
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from pyoxigraph import Literal, NamedNode, Quad, RdfFormat, parse, serialize
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import OperationalError
 
 from ngont import code_links, graph, relink, release, validate
 from ngont.align import COLUMNS, SSSOM_HEADER, rows_of, to_tsv
 from ngont.config import settings
 from ngont.control import privacy
-from ngont.control.db import TENANT, ApiToken, Audit, Change, Review, Setting, Usage, lock, now, session
+from ngont.control.db import TENANT, ApiToken, Audit, Change, Review, Setting, Usage, engine, lock, now, session
 from ngont.graph import NGONT, RDF_TYPE, graph_iri, sop
 from ngont.store import Conflict, mapping, shared
 
@@ -230,6 +233,8 @@ def submit(*, kind: str, doc_id: str, title: str, by: str, version: str = "", qu
         ok, report = validate.check_quads(quads)
         if not ok:
             raise Refused("The draft does not fit the schema:\n" + report, 422)
+    if kind != "links":
+        payload = {**payload, "base_sha": _sha_of(store, live)}
     c = Change(kind=kind, doc_id=doc_id, version=version, title=title, reason=reason, payload=payload, rejected={}, created_by=by,
                base=live.value if live else "", draft=serialize([*quads, *(prov or [])], format=RdfFormat.TRIG).decode() if quads else "")
     if kind == "retire" and not live:
@@ -310,10 +315,49 @@ def decide(change_id: int, who: str, verdict: str, seen_sha: str, comment: str =
     return publish(change_id)
 
 
+_one = threading.Lock()
+
+
+@contextmanager
+def _one_at_a_time():
+    """Only one publish runs at any time, on any server. The database frees the lock when a server dies."""
+    busy = "Another change is going live right now. Try again in a minute."
+    if not _one.acquire(timeout=50):                        # first within this server, so that waiting calls do not use up its connections
+        raise Refused(busy)
+    try:
+        with engine().connect() as c:
+            try:
+                if c.dialect.name == "postgresql":
+                    c.execute(text("SET LOCAL lock_timeout = '50s'"))
+                    lock(c, 77)
+            except OperationalError as e:
+                raise Refused(busy) from e
+            yield
+    finally:
+        _one.release()
+
+
 def publish(change_id: int) -> dict:
-    """Safe to repeat: the same version replaces itself, and link rows are keyed."""
+    """Safe to repeat: a change that went live before is only marked as published."""
+    with _one_at_a_time():
+        result, c, by = _publish(change_id)
+    if c is None:
+        return result
+    try:                                                    # the release is live now; these extras must not undo that
+        anchor_audit()
+        if c.kind != "links":
+            propose_code_links()
+    except Exception:
+        log.exception("after publish")
+    emit("change.published", change=change_id, title=c.title, release=result["release"], approved_by=by)
+    return result
+
+
+def _publish(change_id: int) -> tuple[dict, Change | None, str]:
     with session() as s:
-        c = _open(s, change_id, "publishing", "failed")
+        c = _open(s, change_id, "publishing", "failed", "published")
+        if c.status == "published":                         # someone else finished it while this call waited
+            return {"status": "published", "release": c.release}, None, ""
         sha = content_sha(c)
         reviews = [r for r in s.scalars(select(Review).where(Review.change_id == c.id, Review.verdict == "approve")) if r.content_sha == sha]
         if not reviews:
@@ -325,14 +369,16 @@ def publish(change_id: int) -> dict:
 
     def change(store):
         live = live_graph(store, c.doc_id)
-        done = _published_by(store, live, sha) or (c.kind == "retire" and not live and _status(store, c.base) == "retired")
-        if c.kind != "links" and (live.value if live else "") != c.base and not done:
+        if c.kind == "links":                               # the shared file changes only after this worked, so a failed change leaves nothing behind
+            store.add(Quad(LINKS, NamedNode(NGONT + "contentSha"), Literal(sha), NamedNode(settings.registry)))
+            return {"links_to_review": relink.apply(store, {c.payload["file"]: _with_new_rows(c, by)})}
+        if _went_live(store, c, sha):
+            pass                                            # keep the first approval date, because filing limits end on it
+        elif (live.value if live else "") != c.base or _sha_of(store, live) != c.payload.get("base_sha", ""):
             raise Refused("Another version went live after this change was made. Submit it again.")
-        if done:
-            pass                                            # it went live before: keep the first approval date, because filing limits end on it
         elif c.kind == "retire":
             release.retire(store, c.doc_id, by, when)
-        elif c.kind != "links":
+        else:
             data, prov = quads_of(c.draft)
             prov = [*prov, Quad(graph_iri(c.doc_id, c.version), NamedNode(NGONT + "contentSha"), Literal(sha), NamedNode(settings.registry))]
             release.publish(store, c.doc_id, c.version, data, prov, approved={q.subject.value for q in kept(c)}, approved_by=by, when=when)
@@ -340,41 +386,46 @@ def publish(change_id: int) -> dict:
                 release.withdraw(store, c.doc_id, c.payload["restores"], c.version)
         return {"links_to_review": relink.apply(store)}
 
-    before = None
     try:
-        if c.kind == "links":                               # try the rows on a copy first: a bad row in the shared file would stop every later release
-            relink.apply(release.load()[0], {c.payload["file"]: _with_new_rows(c, by)})
-            before = _merge_links(c, by)
         result = release.update(change)
-    except (Refused, release.OutOfDate, ValueError, Conflict) as e:
-        if before:
-            _take_back_links(c, by, before)                 # or they would go live with the next release, even if this change is closed
+        if c.kind == "links":
+            _merge_links(c, by)
+    except Exception as e:
+        known = isinstance(e, (Refused, release.OutOfDate, ValueError, Conflict))
+        if not known:
+            log.exception("publish change %s", change_id)
+        if _went_live(release.load()[0], c, sha):           # only the rest is missing: it stays "publishing", and "Try to publish again" finishes it
+            raise Refused("The change is live, but it could not be recorded. Try to publish it again.", 503) from e
+        why = str(e) if known else f"{type(e).__name__}. The server log has the details."
         with session() as s:
             row = s.get(Change, change_id)
-            row.status, row.error = "failed", str(e)
-            audit(s, "system", "change.failed", f"change:{change_id}", error=str(e)[:500])
-        raise Refused(str(e), getattr(e, "status", 409))
+            row.status, row.error = "failed", why
+            audit(s, "system", "change.failed", f"change:{change_id}", error=why[:500])
+        raise Refused(why, getattr(e, "status", 409 if known else 503)) from e
     with session() as s:
         row = s.get(Change, change_id)
         row.status, row.release, row.error, row.closed_at = "published", result["release"], "", when
         audit(s, "system", "change.published", f"change:{change_id}", release=result["release"], approved_by=by, content=content_sha(c))
-    try:                                                    # the release is live now; these extras must not undo that
-        anchor_audit()
-        if c.kind != "links":
-            propose_code_links()
-    except Exception:
-        log.exception("after publish")
-    emit("change.published", change=change_id, title=c.title, release=result["release"], approved_by=by)
-    return {"status": "published", **result}
+    return {"status": "published", **result}, c, by
+
+
+LINKS = NamedNode(settings.graph_base + "mappings")
 
 
 def _status(store, g: str) -> str:
     return next((q.object.value for q in store.quads_for_pattern(NamedNode(g), release.STATUS, None, NamedNode(settings.registry))), "") if g else ""
 
 
-def _published_by(store, live: NamedNode | None, sha: str) -> bool:
-    """Is the live version exactly this change? Two corrections can carry the same version number, so the number proves nothing."""
-    return bool(live) and any(store.quads_for_pattern(live, NamedNode(NGONT + "contentSha"), Literal(sha), NamedNode(settings.registry)))
+def _sha_of(store, g: NamedNode | None) -> str:
+    """Which change made this version. The version number proves nothing: two corrections can carry the same one."""
+    return next((q.object.value for q in store.quads_for_pattern(g, NamedNode(NGONT + "contentSha"), None, NamedNode(settings.registry))), "") if g else ""
+
+
+def _went_live(store, c: Change, sha: str) -> bool:
+    if c.kind == "links":
+        return any(store.quads_for_pattern(LINKS, NamedNode(NGONT + "contentSha"), Literal(sha), NamedNode(settings.registry)))
+    live = live_graph(store, c.doc_id)
+    return _sha_of(store, live) == sha or (c.kind == "retire" and not live and _status(store, c.base) == "retired")
 
 
 # ---- links ---------------------------------------------------------------------------------------------
@@ -387,38 +438,17 @@ def _with_new_rows(c: Change, by: str) -> list[dict]:
     return [{k: str(r.get(k, "")) for k in cols} for r in rows.values()]
 
 
-def _merge_links(c: Change, by: str) -> dict[tuple, dict | None]:
-    """Returns what stood there before, for _take_back_links."""
+def _merge_links(c: Change, by: str) -> None:
     file = c.payload["file"]
-    cols, keys, header = FILES[file]
-    of = lambda r: tuple(str(r[k]) for k in keys)
+    cols, _, header = FILES[file]
     for _ in range(8):
         hit = shared().get(f"mappings/{file}")
-        old = {of(r): r for r in rows_of(mapping(file))}
         try:
             shared().put(f"mappings/{file}", to_tsv(_with_new_rows(c, by), cols, header).encode(), hit[1] if hit else None)
-            return {of(r): old.get(of(r)) for i, r in enumerate(c.payload["rows"]) if str(i) not in c.rejected}
+            return
         except Conflict:
             continue
     raise Conflict(file)
-
-
-def _take_back_links(c: Change, by: str, before: dict[tuple, dict | None]) -> None:
-    file = c.payload["file"]
-    cols, keys, header = FILES[file]
-    for _ in range(8):
-        hit = shared().get(f"mappings/{file}")
-        rows = {tuple(r[k] for k in keys): r for r in rows_of(mapping(file))}
-        for k, old in before.items():
-            if k in rows and rows[k]["reviewer_label"] == by:       # nobody has approved it again since
-                rows.pop(k)
-                if old:
-                    rows[k] = old
-        try:
-            return shared().put(f"mappings/{file}", to_tsv([{k: r.get(k, "") for k in cols} for r in rows.values()], cols, header).encode(), hit[1] if hit else None)
-        except Conflict:
-            continue
-    log.error("the links of change %s are still in %s", c.id, file)
 
 
 def submit_links(file: str, rows: list[dict], by: str, title: str) -> int | None:

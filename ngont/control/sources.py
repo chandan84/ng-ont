@@ -1,5 +1,6 @@
 """Files, wiki pages, code and database schemas -> changes that wait for review. Nothing here can publish."""
 import base64
+import csv
 import hashlib
 import html.parser
 import io
@@ -42,46 +43,80 @@ ENGINES = {"pg": "postgresql+psycopg", "oracle": "oracle+oracledb", "mysql": "my
 
 # ---- documents -> Markdown -----------------------------------------------------------------------------
 class _Html(html.parser.HTMLParser):
-    BLOCK = {"p", "div", "li", "tr", "br", "table", "ul", "ol"}
+    """Each row of a data table becomes one line, "a | b", because the patient-data check needs a heading above its values."""
+    BLOCK = {"p", "div", "li", "br", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6"}
 
     def __init__(self):
         super().__init__()
-        self.out, self.skip, self.cell = [], 0, False
+        self.skip, self.frames = 0, [("page", [])]           # page > table > row > cell, and a table may sit in a cell
+
+    def _close(self, *kinds):
+        """Close what is open inside the nearest of these, and that one too. HTML allows end tags to be left out."""
+        names = [k for k, _ in self.frames]
+        inner = len(names) - names[::-1].index("table") - 1 if "table" in names else len(names)
+        if not any(k in kinds for k in names[inner:]):
+            return
+        while True:
+            kind, parts = self.frames.pop()
+            text = _row(parts) if kind == "row" else "".join(parts)
+            self.frames[-1][1].append(text if kind == "cell" else f"\n{text}\n")
+            if kind in kinds:
+                return
 
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style"):
             self.skip += 1
+        elif tag == "table":
+            self.frames.append(("table", []))
+        elif tag == "tr":
+            self._close("row")
+            if self.frames[-1][0] == "table":
+                self.frames.append(("row", []))
         elif tag in ("td", "th"):
-            self.cell = True
-            self.out.append(" | ")
-        elif self.cell and tag not in ("tr", "table"):       # a table row stays on one line, whatever its cells hold
-            self.out.append(" ")
-        elif re.fullmatch(r"h[1-6]", tag):
-            self.out.append("\n\n" + "#" * int(tag[1]) + " ")
+            self._close("cell")
+            if self.frames[-1][0] == "table":
+                self.frames.append(("row", []))
+            if self.frames[-1][0] == "row":
+                self.frames.append(("cell", []))
         elif tag in self.BLOCK:
-            self.cell = False
-            self.out.append("\n")
+            self.frames[-1][1].append("\n\n" + "#" * int(tag[1]) + " " if tag[0] == "h" else "\n")
 
     def handle_endtag(self, tag):
         if tag in ("script", "style"):
             self.skip = max(0, self.skip - 1)
-        elif tag in ("td", "th"):
-            self.cell = False
-        elif not self.cell and (tag in self.BLOCK or re.fullmatch(r"h[1-6]", tag)):
-            self.out.append("\n")
+        elif tag in ("table", "tr", "td", "th"):
+            self._close({"table": "table", "tr": "row"}.get(tag, "cell"))
+        elif tag in self.BLOCK:
+            self.frames[-1][1].append("\n")
 
     def handle_data(self, data):
-        if not self.skip:
-            self.out.append(re.sub(r"\s+", " ", data))
+        if not self.skip and (data.strip() or self.frames[-1][0] in ("page", "cell")):
+            self.frames[-1][1].append(re.sub(r"\s+", " ", data))
+
+    def text(self) -> str:
+        while len(self.frames) > 1:
+            self._close("table")
+        return "".join(self.frames[0][1])
+
+
+def _cell(text: str) -> str:
+    return " ".join(text.replace("|", "/").split())
+
+
+def _row(cells: list[str]) -> str:
+    """A table that only arranges the page keeps its headings and paragraphs."""
+    page = len(cells) == 1 or any(" | " in c or re.search(r"^#+ .*\n+\s*\S", c.strip(), re.M) for c in cells)
+    return "\n".join(cells) if page else " | ".join(_cell(re.sub(r"^\s*#+ ", "", c)) for c in cells)
 
 
 def html_to_markdown(text: str) -> str:
     p = _Html()
     p.feed(text)
-    return re.sub(r"\n{3,}", "\n\n", "".join(p.out)).strip()
+    p.close()
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]*\n[ \t]*", "\n", p.text())).strip()
 
 
-LEAVE = {"txbxContent", "moveFrom", "del", "Fallback", "pPr"}          # nested boxes are paragraphs of their own; the rest is not visible text
+GONE = {"moveFrom", "del"}                                    # tracked deletions: not part of the document, but still in the file
 SIGNS = {"tab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "-"}
 
 
@@ -89,15 +124,50 @@ def _local(e) -> str:
     return e.tag.rsplit("}", 1)[-1] if isinstance(e.tag, str) else ""
 
 
-def _para(p) -> str:
+def _para(p, leave=GONE) -> str:
     """All visible text of one paragraph, with tracked insertions and form fields, which the libraries leave out."""
-    return "".join((e.text or "") if _local(e) == "t" else SIGNS.get(_local(e), "") or _para(e) for e in p if _local(e) not in LEAVE)
+    return "".join((e.text or "") if _local(e) in ("t", "delText") else SIGNS.get(_local(e), "") or _para(e, leave)
+                   for e in p if _local(e) not in {"txbxContent", "Fallback", "pPr", *leave})
 
 
-def _xml_text(root) -> list[str]:
-    """Every paragraph of an Office part, wherever it stands, and the names in a chart."""
-    texts = [_para(e) if _local(e) == "p" else " | ".join(v.text or "" for v in e.iter() if _local(v) == "v") for e in root.iter() if _local(e) in ("p", "strCache")]
-    return [t for t in texts if t.strip()]
+def _within(e, name: str) -> list:
+    """The rows of a table or the cells of a row, also inside content controls, but not those of a table in a cell."""
+    return [x for c in e for x in ([c] if _local(c) == name else [] if _local(c) == "tbl" else _within(c, name))]
+
+
+def _rows(table, leave=GONE) -> list[str]:
+    """One line per row. A merged cell keeps its columns in place: empty to the right, repeated downwards."""
+    out, above = [], {}
+    for tr in _within(table, "tr"):
+        cells, inner = [], []
+        for tc in _within(tr, "tc"):
+            look = {_local(x): next(iter(x.attrib.values()), "") for p in tc if _local(p) == "tcPr" for x in p}
+            text = _cell(" ".join(_lines(tc, leave, tables=False)))
+            if "vMerge" in look and look["vMerge"] != "restart":
+                text = above.get(len(cells), "")
+            above[len(cells)] = text
+            cells += [text] + [""] * (int(look.get("gridSpan") or 1) - 1)
+            inner += [line for t in _within(tc, "tbl") for line in _rows(t, leave)]
+        out += [" | ".join(cells), *inner]
+    return out
+
+
+def _lines(e, leave=GONE, tables=True) -> list[str]:
+    """Every paragraph, table row, comment and chart label of an Office part, wherever it stands."""
+    out = []
+    for c in e:
+        name = _local(c)
+        if name in {"Fallback", "pPr", *leave}:
+            continue
+        if name == "tbl":
+            out += _rows(c, leave) if tables else []
+        elif name == "text":                                 # comments in Excel and in older PowerPoint files
+            out.append("".join(c.itertext()))
+        elif name == "strCache":
+            out.append(" | ".join(v.text or "" for v in c.iter() if _local(v) == "v"))
+        else:
+            out += ([_para(c, leave)] if name == "p" else []) + _lines(c, leave, tables)
+    return [t for t in out if t.strip(" |\t\n")]
 
 
 def _missed(have: str, texts: list[str]) -> list[str]:
@@ -119,9 +189,12 @@ def _pdf(data: bytes, notes: list[str]) -> str:
         key = f"inbox/{uuid.uuid4().hex}.pdf"
         shared().put(key, data)
         try:
-            return parse.convert_to_markdown(f"store:{key}")
+            text = parse.convert_to_markdown(f"store:{key}")
         finally:
             shared().delete(key)                            # a refused file must not stay behind
+        if n := text.count("<!-- image -->"):
+            notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
+        return text
     from pypdf import PdfReader
 
     pdf = PdfReader(io.BytesIO(data))
@@ -131,8 +204,16 @@ def _pdf(data: bytes, notes: list[str]) -> str:
         raise gov.Refused("This PDF is a scan with no text in it. Run text recognition first, or upload the Word file.", 422)
     if blank:
         notes.append(f"{'Page' if len(blank) == 1 else 'Pages'} {', '.join(map(str, blank))}: almost no text, perhaps a picture")
-    form = [f"{k}: {v['/V']}" for k, v in (pdf.get_fields() or {}).items()
-            if v.get("/FT") != "/Sig" and isinstance(v.get("/V"), str) and v["/V"] not in ("", "/Off")]        # a signature is bytes, not text
+    form = []
+    for k, f in (pdf.get_fields() or {}).items():
+        v = f.get("/V")
+        parts = [x.decode("latin-1") if isinstance(x, bytes) else x for x in (v if isinstance(v, list) else [v])]
+        if f.get("/FT") == "/Sig" or v in (None, "", "/Off"):  # a signature is bytes, not text
+            continue
+        if all(isinstance(x, (str, int, float)) for x in parts):
+            form.append(f"{k}: {', '.join(map(str, parts))}")
+        else:
+            notes.append(f"Form field {k}: it could not be read")
     return "\n\n".join([f"# Page {i}\n{t}" for i, t in pages if t] + (["# Form fields\n" + "\n".join(form)] if form else []))
 
 
@@ -141,21 +222,19 @@ def _docx(data: bytes, notes: list[str]) -> str:
     from docx.oxml import parse_xml
     from docx.table import Table
 
-    def rows(table) -> list[str]:
-        return [x for r in table.rows for x in (" | ".join("\n".join(_para(p._p) for p in c.paragraphs).strip() for c in r.cells), *(y for c in r.cells for t in c.tables for y in rows(t)))]
-
     d, out = docx.Document(io.BytesIO(data)), []
     for block in d.iter_inner_content():
         if isinstance(block, Table):
-            out += rows(block)
+            out += _rows(block._tbl)
         else:
             level = re.match(r"Heading (\d)", block.style.name or "") if block.style else None
             out.append(("#" * int(level[1]) + " " if level else "") + _para(block._p))
-    rest = _xml_text(d.element.body)
-    for part in d.part.package.iter_parts():
-        if re.search(r"/(header|footer|footnotes|endnotes|comments|diagrams/data|charts/chart)\d*\.xml$", str(part.partname)):
-            rest += _xml_text(parse_xml(part.blob))
-    if more := _missed("\n".join(out), rest):
+    roots = [d.element.body, *(parse_xml(p.blob) for p in d.part.package.iter_parts()
+                               if re.search(r"/(header|footer|footnotes|endnotes|comments|diagrams/data|charts/chart)\d*\.xml$", str(p.partname)))]
+    gone = ["".join(e.itertext()) for r in roots for e in r.iter() if _local(e) in GONE]
+    if privacy.scan("\n".join([*gone, *(x for r in roots for x in _lines(r, leave=set()))])) and not privacy.scan("\n".join(x for r in roots for x in _lines(r))):
+        raise PatientData("Text that was deleted with Track Changes is still in this file, and it seems to hold patient data. Accept all changes in Word, save, and upload again.", 422)
+    if more := _missed("\n".join(out), [x for r in roots for x in _lines(r)]):
         out += ["# Headers, notes, text boxes and diagrams", *more]
     if n := _pictures(d.part.package):
         notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
@@ -166,25 +245,13 @@ def _pptx(data: bytes, notes: list[str]) -> str:
     from pptx import Presentation
     from pptx.oxml import parse_xml
 
-    def walk(shapes):
-        for s in shapes:
-            if hasattr(s, "shapes"):
-                yield from walk(s.shapes)
-            elif getattr(s, "has_table", False) and s.has_table:
-                yield from (" | ".join(c.text.strip() for c in r.cells) for r in s.table.rows)
-            elif s.has_text_frame:
-                yield s.text_frame.text
-
     deck, out = Presentation(io.BytesIO(data)), []
     for i, slide in enumerate(deck.slides, 1):
-        text = "\n".join(walk(slide.shapes))
-        rest = _xml_text(slide.element)
-        if slide.has_notes_slide:
-            rest += _xml_text(slide.notes_slide.element)
+        text, rest = _lines(slide.element), _lines(slide.notes_slide.element) if slide.has_notes_slide else []
         for rel in slide.part.rels.values():
             if not rel.is_external and re.search(r"/(diagrams/data|charts/chart|comments/)[^/]*\.xml$", str(rel.target_part.partname)):
-                rest += _xml_text(parse_xml(rel.target_part.blob))
-        out.append("\n".join([f"# Slide {i}", text, *_missed(text, rest)]))
+                rest += _lines(parse_xml(rel.target_part.blob))
+        out.append("\n".join([f"# Slide {i}", *text, *_missed("\n".join(text), rest)]))
     if n := _pictures(deck.part.package):
         notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
     return "\n\n".join(out)
@@ -194,21 +261,29 @@ def _xlsx(data: bytes, notes: list[str]) -> str:
     from docx.oxml import parse_xml
     from openpyxl import load_workbook
 
-    out = [f"# Sheet {ws.title}\n" + "\n".join(" | ".join("" if v is None else str(v) for v in row) for row in ws.iter_rows(values_only=True))
+    out = [f"# Sheet {ws.title}\n" + "\n".join(" | ".join("" if v is None else _cell(str(v)) for v in row) for row in ws.iter_rows(values_only=True))
            for ws in load_workbook(io.BytesIO(data), read_only=True, data_only=True).worksheets]
+    side = []
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        names = z.namelist()
-        side = []
-        for n in names:
+        for n in z.namelist():
             if re.match(r"xl/(comments|threadedComments|drawings|diagrams/data|charts/chart)/?[^/]*\.xml$", n):
-                root = parse_xml(z.read(n))
-                side += _xml_text(root) + [t for e in root.iter() if _local(e) in ("comment", "threadedComment")
-                                           and (t := "".join(x.text or "" for x in e.iter() if _local(x) in ("t", "text"))).strip()]
-        if n := sum(x.startswith("xl/media/") for x in names):
+                side += _lines(parse_xml(z.read(n)))
+            elif re.match(r"xl/worksheets/[^/]+\.xml$", n):  # what prints at the top and bottom of each page
+                side += [html.unescape(x.decode("utf-8", "replace")) for x in re.findall(rb"<(?:odd|even|first)(?:Header|Footer)>(.*?)</", z.read(n), re.S)]
+        if n := sum(x.startswith("xl/media/") for x in z.namelist()):
             notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
     if more := _missed("", side):
-        out.append("# Comments, text boxes and diagrams\n" + "\n".join(more))
+        out.append("# Comments, text boxes, diagrams and page headers\n" + "\n".join(more))
     return "\n\n".join(out)
+
+
+def _csv(text: str) -> str:
+    """One line per row, also when a cell holds line breaks."""
+    first = text.split("\n", 1)[0]
+    try:
+        return "\n".join(" | ".join(map(_cell, r)) for r in csv.reader(io.StringIO(text), delimiter=max(",;\t|", key=first.count)))
+    except csv.Error:
+        return text
 
 
 def to_markdown(name: str, data: bytes, notes: list[str] | None = None) -> str:
@@ -218,7 +293,7 @@ def to_markdown(name: str, data: bytes, notes: list[str] | None = None) -> str:
     if reader:
         return reader(data, notes)
     text = data.decode("utf-8", "replace")
-    return html_to_markdown(text) if kind == ".html" else text
+    return {".html": html_to_markdown, ".csv": _csv}.get(kind, str)(text)
 
 
 def sections(markdown: str) -> list[dict]:
@@ -353,8 +428,8 @@ def _page(c: Connector, page_id: str, by: str) -> dict:
         if gov.live_graph(release.load()[0], doc):          # it had rules before, so a person must look
             raise gov.Refused("This page has live rules, but its new version has none. Retire it, or correct the page.", 422)
         with session() as s:
-            if old := s.scalar(select(Change).where(Change.tenant == TENANT, Change.doc_id == doc, Change.status == "in_review").limit(1)):
-                raise gov.Refused(f"The new version of this page has no rules, but version {old.version} still waits for review. Reject that one, or correct the page.", 422)
+            if old := s.scalar(select(Change).where(Change.tenant == TENANT, Change.doc_id == doc, Change.status.in_(("in_review", "failed", "publishing"))).limit(1)):
+                raise gov.Refused(f"The new version of this page has no rules, but version {old.version} is still open. Reject that one, or correct the page.", 422)
         return {"version": ver, "skipped": "no rules on this page"}
 
 
