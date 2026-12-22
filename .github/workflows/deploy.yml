@@ -1,0 +1,69 @@
+name: deploy
+# Builds and deploys the dev branch to Google Cloud. No key: GitHub's identity is trusted by deploy/bootstrap.sh.
+# Does nothing until the repository variables from the playbook are set.
+on:
+  push:
+    branches: [dev]
+    paths-ignore: ["docs/**", "site/**", "**.md"]
+  workflow_dispatch:
+
+concurrency: { group: deploy, cancel-in-progress: false }
+permissions: { contents: read, id-token: write }
+
+env:
+  N8N_VERSION: "2.50.18"
+
+jobs:
+  test:
+    if: vars.GCP_PROJECT != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev,agents,control,gcp]" && make test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      REPO: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT }}/ngont
+      TF_VAR_project: ${{ vars.GCP_PROJECT }}
+      TF_VAR_region: ${{ vars.GCP_REGION }}
+      TF_VAR_google_client_id: ${{ vars.GOOGLE_CLIENT_ID }}
+      TF_VAR_admin_emails: ${{ vars.ADMIN_EMAILS }}
+      TF_VAR_image_tag: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - id: power
+        name: Is the system switched off?
+        run: |
+          p="$(gcloud sql instances list --project="${{ vars.GCP_PROJECT }}" --filter='name=ngont' --format='value(settings.activationPolicy)')"
+          if [ "$p" = NEVER ]; then echo "::warning::The system is off. Run deploy/power.sh up, then run this workflow again."; echo "off=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.power.outputs.off != 'true'
+        name: Build and copy images
+        run: |
+          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+          docker build -q -f deploy/app.Dockerfile -t "$REPO/app:$GITHUB_SHA" . && docker push -q "$REPO/app:$GITHUB_SHA"
+          for tool in n8n fuseki; do
+            docker build -q -f deploy/$tool/Dockerfile --build-arg N8N_VERSION \
+              --build-arg APP_IMAGE="$REPO/app:$GITHUB_SHA" -t "$REPO/$tool:$GITHUB_SHA" .
+            docker push -q "$REPO/$tool:$GITHUB_SHA"
+          done
+      - if: steps.power.outputs.off != 'true'
+        uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: "1.17.3", terraform_wrapper: false }
+      - if: steps.power.outputs.off != 'true'
+        name: Apply
+        working-directory: deploy/terraform
+        run: |
+          terraform init -input=false -backend-config="bucket=${{ vars.GCP_PROJECT }}-ngont-tfstate"
+          terraform apply -input=false -auto-approve
+          curl -fsS --retry 12 --retry-delay 5 --retry-all-errors "$(terraform output -raw control_plane)/health"
+          terraform output >> "$GITHUB_STEP_SUMMARY"

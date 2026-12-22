@@ -1,0 +1,8 @@
+{"name":"ng-ont events","nodes":[
+{"parameters":{"httpMethod":"POST","path":"ngont","authentication":"headerAuth","responseMode":"onReceived","options":{}},"id":"a1","name":"Event from ng-ont","type":"n8n-nodes-base.webhook","typeVersion":2,"position":[0,0],"webhookId":"ngont"},
+{"parameters":{"rules":{"values":[
+{"conditions":{"options":{"caseSensitive":true,"typeValidation":"strict"},"combinator":"and","conditions":[{"leftValue":"={{ $json.body.event }}","rightValue":"change.submitted","operator":{"type":"string","operation":"equals"}}]},"renameOutput":true,"outputKey":"needs review"},
+{"conditions":{"options":{"caseSensitive":true,"typeValidation":"strict"},"combinator":"and","conditions":[{"leftValue":"={{ $json.body.event }}","rightValue":"change.published","operator":{"type":"string","operation":"equals"}}]},"renameOutput":true,"outputKey":"went live"},
+{"conditions":{"options":{"caseSensitive":true,"typeValidation":"strict"},"combinator":"and","conditions":[{"leftValue":"={{ $json.body.event }}","rightValue":"ticket.opened","operator":{"type":"string","operation":"equals"}}]},"renameOutput":true,"outputKey":"ticket"}]},"options":{}},"id":"a2","name":"Which event","type":"n8n-nodes-base.switch","typeVersion":3,"position":[240,0]},
+{"parameters":{},"id":"a3","name":"Add your email or Slack step here","type":"n8n-nodes-base.noOp","typeVersion":1,"position":[500,0]}],
+"connections":{"Event from ng-ont":{"main":[[{"node":"Which event","type":"main","index":0}]]},"Which event":{"main":[[{"node":"Add your email or Slack step here","type":"main","index":0}],[{"node":"Add your email or Slack step here","type":"main","index":0}],[{"node":"Add your email or Slack step here","type":"main","index":0}]]}},"active":false,"settings":{}}

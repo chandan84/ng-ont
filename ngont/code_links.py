@@ -61,7 +61,7 @@ def apply(store: Store, rows: list[dict]) -> list[dict]:
     stale = []
     for r in rows:
         u, s = (settings.sop + r[k].removeprefix("sop:") for k in ("subject_id", "object_id"))
-        if u in units and s in steps and Literal(r["logic_hash"]).value in units[u][sop("logic_hash").value]:
+        if r["reviewer_label"].strip() and u in units and s in steps and Literal(r["logic_hash"]).value in units[u][sop("logic_hash").value]:
             store.add(Quad(NamedNode(u), sop("implements"), NamedNode(s), g))
         else:
             stale.append(r)

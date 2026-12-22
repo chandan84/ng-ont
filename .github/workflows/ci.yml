@@ -2,7 +2,7 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, dev]
 
 jobs:
   test:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -e ".[dev,agents,tables]"
+      - run: pip install -e ".[dev,agents,control,gcp]"
       - name: Start an S3 server for the shared-store tests
         run: |
           docker run -d --name s3 -p 8333:8333 -e AWS_ACCESS_KEY_ID=test -e AWS_SECRET_ACCESS_KEY=testtest docker.io/chrislusf/seaweedfs server -s3
@@ -27,6 +27,22 @@ jobs:
       - run: make validate         # SHACL on the release's current view
       - name: Explorer code is up to date
         run: python tools/embed_files.py && git diff --exit-code site/files.js
+
+  control-plane-on-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev,agents,control,gcp]"
+      - run: pytest -q tests/test_control.py
+        env: { PG_TEST_URL: "postgresql+psycopg://postgres:test@localhost:5432/postgres" }
 
   eval:
     # Calls the LLM: only on PRs that change prompts, schema or extraction code.

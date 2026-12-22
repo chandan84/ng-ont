@@ -46,6 +46,17 @@ def term_iri(label: str) -> NamedNode:
     return sop("".join(w.capitalize() for w in norm(label).split()))
 
 
+def codes_by_step(fs: list[dict]) -> dict[int, list[str]]:
+    """A denial code belongs to the closest step written before it, not to every step in the section."""
+    steps = sorted((i for i, f in enumerate(fs) if f["class"] == "step"), key=lambda i: fs[i]["span"][0])
+    out: dict[int, list[str]] = {}
+    for f in fs:
+        if f["class"] == "denial_code" and steps:
+            before = [i for i in steps if fs[i]["span"][0] <= f["span"][0]]
+            out.setdefault((before or steps[:1])[-1], []).append(f["text"].split()[-1])
+    return out
+
+
 def facts_to_quads(facts: list[dict], doc_id: str, version: str) -> list[Quad]:
     g = graph_iri(doc_id, version)
     quads: list[Quad] = []
@@ -56,7 +67,8 @@ def facts_to_quads(facts: list[dict], doc_id: str, version: str) -> list[Quad]:
     for section, fs in by_section.items():
         codes = [f["text"].split()[-1] for f in fs if f["class"] == "denial_code"]
         terms = [term_iri(f["text"]) for f in fs if f["class"] == "term"]
-        for f in fs:
+        near = codes_by_step(fs)
+        for i, f in enumerate(fs):
             cls = CLASSES.get(f["class"])
             if not cls:
                 continue
@@ -73,7 +85,7 @@ def facts_to_quads(facts: list[dict], doc_id: str, version: str) -> list[Quad]:
                     quads.append(Quad(s, sop("requires_auth"),
                                       Literal("true" if flag else "false", datatype=NamedNode(XSD + "boolean")), g))
                 own = f.get("attrs", {}).get("cites_code")           # template rows carry their own code
-                for c in [own] if own else codes:
+                for c in ([own] if isinstance(own, str) else own) if own else near.get(i, []):
                     quads.append(Quad(s, sop("cites_code"), Literal(c), g))
                 for t in terms:
                     quads.append(Quad(s, sop("mentions"), t, g))

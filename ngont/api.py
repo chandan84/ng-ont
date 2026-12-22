@@ -1,20 +1,42 @@
 """HTTP endpoints n8n calls. Servers keep nothing of their own, so any server can answer any call,
 and every stage is safe to repeat: n8n retries land on whichever server is up."""
+import hashlib
+import hmac
 import json
+import os
 from datetime import date, datetime, timezone
 from typing import Literal as OneOf
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from pyoxigraph import RdfFormat, parse, serialize
 
-from ngont import code_links, code_tree, drift, extract, graph, lineage, release, service_codes, validate
+from ngont import code_links, code_tree, drift, extract, graph, lineage, release, relink, validate
 from ngont.align import COLUMNS, SSSOM_HEADER, align_terms, rows_of, to_tsv
 from ngont.config import settings
 from ngont.parse import to_sections
 from ngont.store import Conflict, mapping, shared
 
-app = FastAPI(title="ng-ont pipeline", version="2.2.0")
+
+
+def guard(authorization: str = Header("")) -> None:
+    """Every call needs NGONT_API_TOKEN. Only a development setup (no NGONT_STORE) may run without one."""
+    token = os.environ.get("NGONT_API_TOKEN", "")
+    if not token and settings.is_dev:
+        return
+    if not token or not hmac.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
+        raise HTTPException(status_code=401, detail="set NGONT_API_TOKEN and send it as a bearer token")
+
+
+app = FastAPI(title="ng-ont pipeline", version="3.0.0")
+secured = [Depends(guard)]
+
+
+def _allowed(*sources: str) -> None:
+    """A caller must not be able to read this server's own files."""
+    for s in sources:
+        if not settings.is_dev and not s.startswith(("s3://", "gs://", "store:", "https://")):
+            raise HTTPException(status_code=422, detail="source must be s3://, gs://, https:// or store:")
 NAME = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"          # doc IDs and versions become file names and IRIs
 
 
@@ -36,7 +58,8 @@ class Decision(BaseModel):
     doc_id: str = Field(pattern=NAME)
     version: str = Field(pattern=NAME)
     approved_by: str = Field(min_length=1)     # who approved it; stored with the version
-    approved: list[str]                        # IRIs of approved facts
+    approved: list[str] = Field(min_length=1)  # IRIs of approved facts
+    draft_sha: str | None = None               # from /run: refuses a draft that changed after it was reviewed
     rejected: dict[str, str] = {}              # IRI -> reason (feeds the gold set and GEPA)
 
 
@@ -44,11 +67,13 @@ def _draft(doc_id: str, version: str) -> str:
     return f"drafts/{doc_id}-v{version}.trig"
 
 
-def _save_draft(doc_id: str, version: str, quads, prov) -> None:
+def _save_draft(doc_id: str, version: str, quads, prov) -> str:
     ok, report = validate.check_quads(quads)
     if not ok:
         raise HTTPException(status_code=422, detail=report)
-    shared().put(_draft(doc_id, version), serialize(quads + prov, format=RdfFormat.TRIG))
+    data = serialize(quads + prov, format=RdfFormat.TRIG)
+    shared().put(_draft(doc_id, version), data)
+    return hashlib.sha256(data).hexdigest()
 
 
 def _diff(store, doc_id: str, quads) -> dict:
@@ -63,8 +88,9 @@ def healthz():
     return {"ok": True, "release": release.current_id()}
 
 
-@app.post("/run")
+@app.post("/run", dependencies=secured)
 def run(evt: Approved):
+    _allowed(evt.source)
     if evt.template:
         from ngont import tables
 
@@ -73,20 +99,21 @@ def run(evt: Approved):
         facts = extract.facts(to_sections(evt.source), evt.doc_id, evt.version)
         model, prompt = settings.extract_model, extract.load_prompt()["version"]
     quads = graph.facts_to_quads(facts, evt.doc_id, evt.version)
-    _save_draft(evt.doc_id, evt.version, quads, graph.provenance_quads(
+    sha = _save_draft(evt.doc_id, evt.version, quads, graph.provenance_quads(
         evt.doc_id, evt.version, source=evt.source, sha256=evt.sha256, model=model, prompt=prompt))
-    return {"doc_id": evt.doc_id, "version": evt.version, **_diff(release.load()[0], evt.doc_id, quads)}
+    return {"doc_id": evt.doc_id, "version": evt.version, "draft_sha": sha, **_diff(release.load()[0], evt.doc_id, quads)}
 
 
-@app.post("/run-code")
+@app.post("/run-code", dependencies=secured)
 def run_code(evt: Merged):
     """Same path as /run, for code: lift -> SHACL -> draft graph -> diff -> review."""
+    _allowed(*evt.trees)
     code = code_tree.load(evt.trees)
     doc, ver = code["doc_id"], code["version"]
     quads = code_tree.quads(code)
     prov = graph.provenance_quads(doc, ver, source=evt.source, sha256=evt.sha256,
                                   model="none (deterministic)", prompt=f"code_profiles@{code['profile']}")
-    _save_draft(doc, ver, quads, prov)
+    sha = _save_draft(doc, ver, quads, prov)
 
     store, _ = release.load()
     diff = _diff(store, doc, quads)
@@ -94,32 +121,31 @@ def run_code(evt: Merged):
     stale = code_links.apply(store, rows_of(mapping("code_links.sssom.tsv")))
     proposals = code_links.propose(store)
     shared().put(f"drafts/proposed.{doc}.code_links.tsv", code_links.tsv(proposals).encode())
-    return {"doc_id": doc, "version": ver, **diff, "link_proposals": proposals, "links_to_review": stale,
+    return {"doc_id": doc, "version": ver, "draft_sha": sha, **diff, "link_proposals": proposals, "links_to_review": stale,
             "skipped_sql": code["skipped_sql"], "parse_errors": code["parse_errors"]}
 
 
-@app.post("/publish")
+@app.post("/publish", dependencies=secured)
 def publish(d: Decision):
     draft = shared().get(_draft(d.doc_id, d.version))
     if not draft:
         raise HTTPException(status_code=404, detail=f"no draft for {d.doc_id} v{d.version}")
+    if d.draft_sha and d.draft_sha != hashlib.sha256(draft[0]).hexdigest():
+        raise HTTPException(status_code=409, detail="the draft changed after it was reviewed; review it again")
     quads = list(parse(draft[0], format=RdfFormat.TRIG))
     data = [q for q in quads if str(q.graph_name.value) != settings.registry]
     prov = [q for q in quads if str(q.graph_name.value) == settings.registry]
     rows = rows_of(mapping("claims.sssom.tsv"))
     when = datetime.now(timezone.utc)
-    shared().put(f"decisions/{d.doc_id}-v{d.version}.json",
+    shared().put(f"decisions/{d.doc_id}-v{d.version}-{when:%Y%m%dT%H%M%S%fZ}.json",
                  json.dumps({**d.model_dump(), "at": when.isoformat()}, indent=1).encode())
 
     def change(store):
         release.publish(store, d.doc_id, d.version, data, prov, approved=set(d.approved), approved_by=d.approved_by, when=when)
-        release.set_mappings(store, rows)
-        stale = code_links.apply(store, rows_of(mapping("code_links.sssom.tsv")))   # links whose step or code changed drop out
-        stale += service_codes.apply(store, rows_of(mapping("service_codes.tsv")))
-        ok, report = validate.check_turtle(serialize(release.current_triples(store), format=RdfFormat.TURTLE))
-        if not ok:
-            raise HTTPException(status_code=422, detail=report)
-        return {"links_to_review": stale}
+        try:
+            return {"links_to_review": relink.apply(store)}
+        except relink.Invalid as e:
+            raise HTTPException(status_code=422, detail=str(e))
 
     try:
         result = release.update(change)
@@ -137,7 +163,7 @@ class Scan(BaseModel):
     day: date                                  # which scan to check
 
 
-@app.post("/drift")
+@app.post("/drift", dependencies=secured)
 def drift_check(s: Scan):
     """After the nightly scan: changed columns with the SOP steps and code they touch, plus the column list for /align."""
     now = shared().get(f"snapshots/{s.engine}/{s.day}.txt")
@@ -158,7 +184,7 @@ class AlignRequest(BaseModel):
     use_llm: bool = True
 
 
-@app.post("/align")
+@app.post("/align", dependencies=secured)
 def align(req: AlignRequest):
     hit = shared().get(f"columns/{req.engine}.tsv")
     if not hit:

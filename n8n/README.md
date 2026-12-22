@@ -1,5 +1,11 @@
 # n8n flows
 
+**On Google Cloud** the control plane does the core work, and n8n adds your own steps around it. Import
+`n8n/control-plane-events.json`: it receives `change.submitted`, `change.published` and `ticket.opened`. See docs/playbook.md.
+
+**On your own server** (docker-compose), n8n drives the pipeline as below. Every call needs the header
+`Authorization: Bearer <NGONT_API_TOKEN>`. Send the `draft_sha` that /run returned with /publish, so nobody can swap a reviewed draft.
+
 `pipeline` is your load balancer when you run several servers. Turn on retries: every call is safe to repeat,
 and 503 means "try again".
 

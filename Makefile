@@ -1,4 +1,4 @@
-.PHONY: install schema test sample validate eval optimize db-scan code-trees api fuseki site unity-bundle up
+.PHONY: install schema test sample validate eval optimize db-scan code-trees api control fuseki site unity-bundle up
 
 install:
 	pip install -e ".[all]"
@@ -30,6 +30,9 @@ code-trees:                          # sample trees; needs pip install -e ".[cod
 
 api:
 	uvicorn ngont.api:app --host 0.0.0.0 --port 8000
+
+control:                             # http://localhost:8080, sign in as admin@example.com
+	NGONT_DEV_LOGIN=1 NGONT_ADMIN_EMAILS=admin@example.com uvicorn ngont.control.app:app --port 8080 --reload
 
 fuseki:
 	fuseki-server --update --file=release/ontology.ttl /sop

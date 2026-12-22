@@ -1,4 +1,4 @@
-"""Grounded extraction with LangExtract, behind a content-addressed cache.
+"""Grounded extraction with Claude (Messages API) or, for other models, LangExtract, behind a content-addressed cache.
 
 Every fact keeps the character range it came from; facts that can't be located are dropped.
 The prompt lives in prompts/extract.json and is versioned by hash, so a GEPA-optimized
@@ -35,6 +35,10 @@ def _examples(prompt: dict):
 
 
 def _extract_section(text: str, prompt: dict) -> list[dict]:
+    if settings.extract_model.startswith("claude-"):
+        from ngont import claude
+
+        return claude.extract(text, prompt, settings.extract_model)
     import langextract as lx
 
     # Extra provider settings (base_url, batch mode for backfills, ...) as JSON in LX_MODEL_PARAMS.

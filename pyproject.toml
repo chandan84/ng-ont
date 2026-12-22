@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ng-ont"
-version = "2.2.0"
+version = "3.0.0"
 description = "Approved SOPs, database schemas and code syntax trees -> reviewed, versioned RDF (TriG history + Turtle current view)"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -28,11 +28,16 @@ tables = ["pandas>=2", "openpyxl>=3"]
 optimize = ["dspy>=3"]
 align = ["ontoaligner>=1.9"]
 agents = ["mcp>=2"]
-dev = ["pytest>=8"]
-all = ["ng-ont[extract,code,tables,optimize,align,agents,dev]"]
+control = ["anthropic>=2.25", "sqlalchemy>=2.1", "psycopg[binary]>=3.2", "pyjwt>=2.10", "google-auth>=2.40", "requests>=2.32", "python-multipart>=0.0.20",
+  "pypdf>=6", "python-docx>=1.2", "python-pptx>=1.0", "ng-ont[code,tables]"]
+gcp = ["google-cloud-storage>=3", "google-cloud-tasks>=2.19", "google-cloud-secret-manager>=2.24"]
+databases = ["oracledb>=3", "pymysql>=1.1", "pymssql>=2.3"]
+dev = ["pytest>=8", "httpx>=0.28"]
+all = ["ng-ont[extract,code,tables,optimize,align,agents,control,gcp,databases,dev]"]
 
 [tool.setuptools]
-packages = ["ngont", "agents"]
+packages = ["ngont", "ngont.control", "agents"]
+package-data = { "ngont.control" = ["web/*", "web/fonts/*"] }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -125,6 +125,12 @@ def diff(store: Store, old: NamedNode | None, new_quads: list[Quad]) -> dict:
     return {"added": sorted(map(fmt, after - before)), "removed": sorted(map(fmt, before - after))}
 
 
+def _order(version: str) -> tuple[int, ...] | None:
+    """3 -> (3,), 3.1 -> (3, 1). None for a commit hash, which has no order."""
+    parts = version.split(".")
+    return tuple(map(int, parts)) if all(p.isdigit() for p in parts) else None
+
+
 class OutOfDate(Exception):
     """An older version tried to replace a newer one."""
 
@@ -137,13 +143,14 @@ def publish(store: Store, doc_id: str, version: str, draft: list[Quad], prov: li
         raise OutOfDate(f"{doc_id} v{version} was already replaced by a newer version")
     live = [q.object.value for old in current_graphs(store) if old.value.startswith(f"{settings.graph_base}{doc_id}/")
             for q in store.quads_for_pattern(old, NamedNode(NGONT + "version"), None, reg)]
-    if version.isdigit() and any(v.isdigit() and int(v) > int(version) for v in live):
+    mine = _order(version)
+    if mine and any((o := _order(v)) and o > mine for v in live):
         raise OutOfDate(f"{doc_id} v{live[0]} is already live, so v{version} cannot replace it")
     for old in [*store.quads_for_pattern(None, None, None, g), *store.quads_for_pattern(g, None, None, reg)]:
         store.remove(old)                                  # publishing the same version again replaces it cleanly
     keep = [q for q in draft if approved is None or str(q.subject.value) in approved]
     dropped = {q.subject for q in draft} - {q.subject for q in keep}
-    keep = [q for q in keep if not (q.object in dropped and q.predicate.value == settings.sop + "calls")]
+    keep = [q for q in keep if q.object not in dropped]            # no link may point at a rejected fact
     for q in keep:
         store.add(Quad(q.subject, q.predicate, q.object, g))
     for q in prov:
@@ -160,6 +167,27 @@ def publish(store: Store, doc_id: str, version: str, draft: list[Quad], prov: li
     return g
 
 
+def withdraw(store: Store, doc_id: str, after: str, before: str) -> None:
+    """After an undo, the versions in between never count again, not even for past dates of service."""
+    reg, low, high = NamedNode(settings.registry), _order(after), _order(before)
+    for q in list(store.quads_for_pattern(None, NamedNode(NGONT + "docId"), Literal(doc_id), reg)):
+        v = _order(next(store.quads_for_pattern(q.subject, NamedNode(NGONT + "version"), None, reg)).object.value)
+        if v and low < v < high:
+            _set_status(store, q.subject, "withdrawn")
+
+
+def retire(store: Store, doc_id: str, by: str, when: datetime | None = None) -> NamedNode:
+    """Take a source out of force. Its versions stay in the history."""
+    reg = NamedNode(settings.registry)
+    for g in current_graphs(store):
+        if g.value.startswith(f"{settings.graph_base}{doc_id}/"):
+            _set_status(store, g, "retired")
+            store.add(Quad(g, NamedNode(NGONT + "retiredBy"), Literal(by), reg))
+            store.add(Quad(g, NamedNode(NGONT + "retiredAt"), Literal((when or datetime.now(timezone.utc)).isoformat()), reg))
+            return g
+    raise OutOfDate(f"{doc_id} is not live")
+
+
 def set_mappings(store: Store, rows: list[dict]) -> NamedNode:
     """Replace the mappings graph with the approved SSSOM rows (as SKOS triples)."""
     g = NamedNode(settings.graph_base + "mappings")
@@ -174,6 +202,8 @@ def set_mappings(store: Store, rows: list[dict]) -> NamedNode:
         return NamedNode(curie)
 
     for r in rows:
+        if not r["reviewer_label"].strip():            # a proposal nobody reviewed is not a fact
+            continue
         store.add(Quad(iri(r["subject_id"]), iri(r["predicate_id"]), iri(r["object_id"]), g))
     _set_status(store, g, "current")
     return g

@@ -28,6 +28,9 @@ def _live(release_id: str | None):
 
 
 def sparql(query: str) -> list[dict]:
+    from ngont.config import settings
+
+    query = query.replace("https://payer.example/", settings.base)
     if os.environ.get("FUSEKI_URL"):
         import requests
 

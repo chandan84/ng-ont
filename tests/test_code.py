@@ -106,6 +106,8 @@ def test_link_gaps_and_impact(store):
     assert len(rows) == 1 and rows[0]["confidence"] == .95
     status = lambda: sorted((r["status"], r["code"]) for r in query(store, "policy_code_gaps.rq"))
     assert status() == [("code without policy", "16"), ("code without policy", "197"), ("policy without code", "197")]
+    assert code_links.apply(store, rows) == rows                 # nobody reviewed them yet
+    rows = [{**r, "reviewer_label": "um-policy"} for r in rows]
     assert code_links.apply(store, rows) == []
     assert status() == [("code without policy", "16"), ("implemented", "197")]
     hit = {r["unit"]: r["reach"] for r in query(store, "code_impact.rq") if r["column"].endswith("AUTH_EXPIRY_DT")}
