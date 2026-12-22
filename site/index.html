@@ -652,6 +652,84 @@ table.t .nm{font:500 17px/1.3 var(--disp)}
 .seg-tabs button[aria-selected=true],.segctl button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
 .segctl button,.seg-tabs button{background:#fff;font-weight:500}
 .st-ad,.st-wa{border-width:1px;font-weight:600;letter-spacing:.08em}
+
+/* ============================================================
+   Cover page
+   ============================================================ */
+.home{max-width:1360px;margin:0 auto;padding:0 56px 40px}
+.rv{opacity:0;transform:translateY(14px);transition:opacity .7s var(--ease) var(--d,0ms),transform .9s var(--ease) var(--d,0ms)}
+.rv.in{opacity:1;transform:none}
+.hh{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);gap:56px;align-items:center;min-height:calc(100dvh - 60px);padding:48px 0 56px;border-bottom:1px solid var(--rule)}
+.hh-t{font:400 clamp(56px,6.1vw,98px)/.96 var(--disp);letter-spacing:-.04em;margin:22px 0 26px;max-width:12ch;color:var(--ink)}
+.hh-t em{font-style:italic;font-weight:400;background:linear-gradient(transparent 72%,#f7e39a 72%,#f7e39a 92%,transparent 92%)}
+.hh-d{font:400 21px/1.52 var(--disp);color:var(--ink2);max-width:46ch;margin:0 0 34px}
+.hh-cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.cta{display:inline-flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:#fff;font:600 15px var(--body);cursor:pointer;text-decoration:none;transition:transform .25s var(--ease),background .25s,box-shadow .25s}
+.cta:hover{transform:translateY(-1px);box-shadow:0 8px 22px -12px rgba(17,17,16,.5)}
+.cta span[aria-hidden]{transition:transform .25s var(--ease)}.cta:hover span[aria-hidden]{transform:translateX(3px)}
+.cta.ghost{background:#fff;color:var(--ink);border-color:var(--rule2)}.cta.ghost:hover{border-color:var(--ink)}
+.cta.link{background:none;border-color:transparent;color:var(--ink);padding:0 8px;text-decoration:underline;text-underline-offset:5px;text-decoration-color:var(--rule2)}
+.cta.link:hover{box-shadow:none;text-decoration-color:var(--ink)}
+.cta .pip{width:20px;height:20px;font-size:11px}
+.hh-art{margin:0}
+.hh-art figcaption{font:italic 400 15px var(--disp);color:#6a675f;margin-top:10px;padding-left:4px}
+.hx{width:100%;height:auto;display:block;border:1px solid var(--rule);border-radius:10px;background:var(--tile2)}
+.hx-k{font:600 10px var(--body);letter-spacing:.16em;fill:#6a675f}
+.hx-h{font:500 22px var(--disp);fill:#111110;letter-spacing:-.01em}
+.hx-t{font:400 14px var(--body);fill:#3a3934;white-space:pre}
+.hx-m{font-weight:600;fill:#111110}.hx-m.a{fill:#8a6a00}.hx-m.b{fill:#1F4FB8}.hx-m.c{fill:#8A2F3B}
+.hx-n{font:600 12.5px var(--body);fill:#111110}.hx-c{font:500 11px var(--mono);fill:#6a675f}
+.hx-e{stroke:#111110;stroke-width:1.2}
+.hx-code{font:500 11.5px var(--mono);fill:#e9e6dc;white-space:pre}
+/* hero art choreography: transform/opacity only */
+.view.on .hx-con path{stroke-dasharray:160;stroke-dashoffset:160;animation:hxDraw 1s var(--ease-io) forwards}
+.view.on .hx-con .k1{animation-delay:.7s}.view.on .hx-con .k2{animation-delay:1s}.view.on .hx-con .k3{animation-delay:1.3s}
+@keyframes hxDraw{to{stroke-dashoffset:0}}
+.view.on .hx-g .n,.view.on .hx-g .hx-e,.view.on .hx-ttl{opacity:0;animation:hxPop .6s var(--ease) forwards}
+.view.on .hx-g .n1{animation-delay:1.45s}.view.on .hx-g .n2{animation-delay:1.7s}.view.on .hx-g .n3{animation-delay:1.95s}
+.view.on .hx-g .n0,.view.on .hx-g .hx-e{animation-delay:2.2s}.view.on .hx-ttl{animation-delay:2.5s}
+@keyframes hxPop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.hx-g .n,.hx-ttl{transform-box:fill-box;transform-origin:center}
+/* numbers band */
+.hn{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--rule)}
+.hn div{padding:34px 24px 34px 0;border-right:1px solid var(--rule)}.hn div+div{padding-left:28px}.hn div:last-child{border-right:0}
+.hn b{display:block;font:400 64px/1 var(--disp);letter-spacing:-.035em;color:var(--ink)}
+.hn span{display:block;margin-top:10px;font-size:14px;color:#55534d;font-weight:500}
+/* sections */
+.hsec{padding:88px 0 8px}
+.hsec-h{display:grid;grid-template-columns:220px minmax(0,1fr);column-gap:56px;row-gap:14px;margin-bottom:40px}
+.hsec-h .micro{padding-top:14px}
+.hsec-h h2{font:400 clamp(40px,4vw,60px)/1 var(--disp);letter-spacing:-.03em;margin:0}
+.hsec-h p{grid-column:2;margin:0;max-width:62ch;font-size:16px;line-height:1.6;color:var(--ink2)}
+.hstages{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--ink)}
+.hs{padding:22px 22px 26px 0;border-bottom:1px solid var(--rule);position:relative}
+.hs:not(:nth-child(4n+1)){padding-left:22px;border-left:1px solid var(--rule)}
+.hs-n{font:400 15px var(--disp);font-style:italic;color:#8a867b}
+.hs h3{font:500 26px/1.1 var(--disp);letter-spacing:-.02em;margin:10px 0 6px}
+.hs p{margin:0 0 16px;color:#55534d;font-size:14px}
+.hs-c{display:flex;flex-wrap:wrap;gap:6px}
+.hs-c button{font:500 12.5px var(--body);color:var(--ink);background:#fff;border:1px solid var(--rule2);border-radius:999px;padding:4px 10px;cursor:pointer;transition:border-color .2s,background .2s}
+.hs-c button:hover{border-color:var(--ink);background:#fffdf6}
+.hjs{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.hj{border:1px solid var(--rule2);border-top:3px solid var(--lc);border-radius:6px;background:#fff;padding:24px 24px 22px;display:flex;flex-direction:column;transition:transform .3s var(--ease),box-shadow .3s}
+.hj:hover{transform:translateY(-3px);box-shadow:0 18px 40px -26px rgba(17,17,16,.45)}
+.hj-top{display:flex;align-items:center;gap:10px}
+.hj h3{font:500 30px/1.05 var(--disp);letter-spacing:-.02em;margin:16px 0 18px}
+.hj-path{list-style:none;margin:0 0 22px;padding:0 0 0 16px;border-left:2px solid var(--lc);display:grid;gap:10px;font-size:14px;color:var(--ink2)}
+.hj-path li{position:relative}.hj-path li::before{content:"";position:absolute;left:-22px;top:6px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--lc)}
+.hj-path .gap{font:italic 400 14px var(--disp);color:#8a867b}.hj-path .gap::before{display:none}
+.hj-go{margin-top:auto;align-self:flex-start;background:none;border:0;padding:0;font:600 14.5px var(--body);color:var(--ink);cursor:pointer;border-bottom:1.5px solid var(--ink);padding-bottom:3px}
+.hq{padding:110px 0 30px}
+.hq blockquote{margin:0 0 56px;font:400 clamp(40px,4.4vw,68px)/1.04 var(--disp);letter-spacing:-.03em;max-width:20ch}
+.hq blockquote em{font-style:italic;color:#6a675f}
+.hp{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--ink)}
+.hp>div{padding:20px 24px 0 0}.hp>div+div{padding-left:24px;border-left:1px solid var(--rule)}
+.hp h3{font:500 22px var(--disp);margin:8px 0 8px}.hp p{margin:0;font-size:14.5px;line-height:1.55;color:var(--ink2)}
+.hf{margin-top:100px;padding:56px 0 24px;border-top:1px solid var(--ink);display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.hf h2{font:400 44px/1 var(--disp);letter-spacing:-.03em;margin:0}
+@media (max-width:1100px){.hh{grid-template-columns:1fr;min-height:0;gap:36px}.hstages{grid-template-columns:repeat(2,1fr)}.hs:nth-child(4n+1){padding-left:22px;border-left:1px solid var(--rule)}.hs:nth-child(odd){padding-left:0;border-left:0}.hjs{grid-template-columns:1fr}.hp{grid-template-columns:repeat(2,1fr);row-gap:28px}.hp>div:nth-child(3){padding-left:0;border-left:0}}
+@media (max-width:720px){.home{padding:0 20px 32px}.hh{padding-top:28px}.hn{grid-template-columns:repeat(2,1fr)}.hn div{padding:22px 12px!important;border-right:0}.hn b{font-size:46px}.hsec{padding-top:56px}.hsec-h{grid-template-columns:1fr}.hsec-h p{grid-column:1}.hstages{grid-template-columns:1fr}.hs{padding-left:0!important;border-left:0!important}.hp{grid-template-columns:1fr}.hp>div{padding-left:0!important;border-left:0!important}}
+@media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}.view.on .hx-con path{stroke-dashoffset:0}.view.on .hx-g .n,.view.on .hx-g .hx-e,.view.on .hx-ttl{opacity:1}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
@@ -677,15 +755,15 @@ table.t .nm{font:500 17px/1.3 var(--disp)}
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-diff.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-docker.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
-<script defer src="./data.js?v=f75d09b"></script>
-<script defer src="./files.js?v=f75d09b"></script>
-<script defer src="./app.js?v=f75d09b"></script>
+<script defer src="./data.js?v=cover1"></script>
+<script defer src="./files.js?v=cover1"></script>
+<script defer src="./app.js?v=cover1"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <div class="frame">
   <header class="top tile">
-    <a class="brand" href="#map" aria-label="NG-ONT, architecture map">
+    <a class="brand" href="#home" aria-label="NG-ONT, overview">
       <svg width="40" height="18" viewBox="0 0 40 18" aria-hidden="true"><path d="M2 12h12l6-8h18" fill="none" stroke="#0c0c0d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 12h12l6-8h18" fill="none" stroke="#F2B705" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="12" r="3.2" fill="#fff" stroke="#0c0c0d" stroke-width="2"/><circle cx="34" cy="4" r="3.2" fill="#fff" stroke="#0c0c0d" stroke-width="2"/></svg>
       <span class="disp">NG-ONT</span><span class="micro">SOP to ontology</span>
     </a>
@@ -698,6 +776,7 @@ table.t .nm{font:500 17px/1.3 var(--disp)}
 
   <main id="main" tabindex="-1">
     <!-- Architecture -->
+    <section class="view page" id="view-home" aria-label="Overview"></section>
     <section class="view v-map" id="view-map" aria-label="Architecture map">
       <div class="mapcol">
         <div class="tile map-tile" id="mapTile">

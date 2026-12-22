@@ -23,7 +23,7 @@ const TRACK_UI = {
   db:   { letter: "B", cls: "lb", color: "#1F4FB8", on: "#ffffff" },
   tune: { letter: "C", cls: "lc", color: "#8A2F3B", on: "#ffffff" }
 };
-const VIEWS = [["map", "Architecture"], ["upgrades", "Design choices"], ["formats", "Parsers by format"],
+const VIEWS = [["home", "Overview"], ["map", "Architecture"], ["upgrades", "Design choices"], ["formats", "Parsers by format"],
                ["anatomy", "Anatomy of a fact"], ["repo", "Project repo"], ["glossary", "Glossary"]];
 const VIEW_IDS = VIEWS.map(v => v[0]);
 const STEP_MS = 6500;
@@ -172,6 +172,7 @@ function go(view, o) {
   if (view !== "map") { pause(); closeSheet(); }
   if (view !== "anatomy") stopAnatomy();
   document.body.classList.toggle("is-map", view === "map");
+  if (view === "home") renderHome();
   if (view === "upgrades") renderUpgrades();
   if (view === "formats") renderFormats();
   if (view === "anatomy") renderAnatomy();
@@ -185,7 +186,7 @@ function fromHash() {
   const h = decodeURIComponent((location.hash || "").slice(1));
   if (VIEW_IDS.includes(h)) go(h, { hash: false });
   else if (COMP[h]) { go("map", { hash: false }); selectComp(h, "user", { noHash: true, noSheet: true }); }
-  else go("map", { hash: false });
+  else go("home", { hash: false });
 }
 
 /* ============================================================
@@ -753,6 +754,87 @@ function closeSheet() { if (!S.sheet) return; S.sheet = false; applySheet(); }
 /* ---- upgrades ---- */
 const UP_COMP = [[/GEPA/, "gepa"], [/OntoAligner/, "align"], [/OpenLineage/, "lineage"], [/Unity/, "unity"], [/MCP/, "agents"], [/docling/i, "docling"], [/cache/i, "cache"]];
 function lvl(v) { return { High: 3, Medium: 2, Low: 1 }[v] || 0; }
+
+/* ============================================================
+   Cover page
+   ============================================================ */
+function heroArt() {
+  return '<svg class="hx" viewBox="0 0 600 520" role="img" aria-label="One SOP sentence becomes graph facts and Turtle">' +
+  '<defs><pattern id="hxDots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#d8d3c6"/></pattern></defs>' +
+  '<rect x="0" y="0" width="600" height="520" fill="url(#hxDots)" opacity=".55"/>' +
+  // document card
+  '<g class="hx-doc"><rect x="22" y="40" width="292" height="372" rx="6" fill="#fffefb" stroke="#cbc5b8"/>' +
+  '<rect x="22" y="40" width="292" height="40" rx="6" fill="#f2eee3"/><rect x="22" y="74" width="292" height="6" fill="#f2eee3"/>' +
+  '<text x="40" y="65" class="hx-k">SOP-PA-003 · v3 · APPROVED</text>' +
+  '<text x="40" y="112" class="hx-h">Outpatient MRI</text><text x="40" y="136" class="hx-h">prior authorization</text>' +
+  '<text x="40" y="176" class="hx-t">1. Confirm member eligibility.</text>' +
+  '<text x="40" y="204" class="hx-t">2. Request <tspan class="hx-m a" text-decoration="underline">prior auth</tspan> before the</text>' +
+  '<text x="40" y="224" class="hx-t">   scan is scheduled.</text>' +
+  '<text x="40" y="252" class="hx-t">3. With no auth on file, deny</text>' +
+  '<text x="40" y="272" class="hx-t">   with <tspan class="hx-m b" text-decoration="underline">CARC 197</tspan>.</text>' +
+  '<text x="40" y="300" class="hx-t">4. Route appeals to the</text>' +
+  '<text x="40" y="320" class="hx-t">   <tspan class="hx-m c" text-decoration="underline">UM reviewer</tspan>.</text>' +
+  '<rect x="40" y="350" width="200" height="6" rx="3" fill="#ece8de"/><rect x="40" y="366" width="160" height="6" rx="3" fill="#ece8de"/><rect x="40" y="382" width="220" height="6" rx="3" fill="#ece8de"/></g>' +
+  // connectors
+  '<g class="hx-con" fill="none" stroke-width="1.4">' +
+  '<path class="k1" d="M314 199 C 360 199, 360 120, 404 120" stroke="#c99a00"/>' +
+  '<path class="k2" d="M314 267 C 360 267, 360 236, 404 236" stroke="#1F4FB8"/>' +
+  '<path class="k3" d="M314 315 C 360 315, 360 352, 404 352" stroke="#8A2F3B"/></g>' +
+  // graph
+  '<g class="hx-pt"><circle cx="314" cy="199" r="3.5" fill="#c99a00"/><circle cx="314" cy="267" r="3.5" fill="#1F4FB8"/><circle cx="314" cy="315" r="3.5" fill="#8A2F3B"/></g><g class="hx-g">' +
+  '<line x1="500" y1="236" x2="480" y2="120" class="hx-e"/><line x1="500" y1="236" x2="480" y2="352" class="hx-e"/>' +
+  '<g class="n n0"><circle cx="500" cy="236" r="7" fill="#111110"/><text x="514" y="232" class="hx-n">Step 3</text><text x="514" y="248" class="hx-c">sop:Step</text></g>' +
+  '<g class="n n1"><rect x="404" y="104" width="150" height="32" rx="16" fill="#fff6d1" stroke="#c99a00"/><text x="479" y="125" text-anchor="middle" class="hx-n">Prior authorization</text></g>' +
+  '<g class="n n2"><rect x="404" y="220" width="84" height="32" rx="16" fill="#e8eefb" stroke="#1F4FB8"/><text x="446" y="241" text-anchor="middle" class="hx-n">CARC 197</text></g>' +
+  '<g class="n n3"><rect x="404" y="336" width="130" height="32" rx="16" fill="#f6e9eb" stroke="#8A2F3B"/><text x="469" y="357" text-anchor="middle" class="hx-n">UM reviewer</text></g>' +
+  '</g>' +
+  // turtle
+  '<g class="hx-ttl"><rect x="336" y="404" width="242" height="96" rx="6" fill="#111110"/>' +
+  '<text x="352" y="430" class="hx-code"><tspan fill="#f2b705">:step-3</tspan> a sop:Step ;</text>' +
+  '<text x="352" y="452" class="hx-code">  sop:denialCode <tspan fill="#9cb7f0">carc:197</tspan> ;</text>' +
+  '<text x="352" y="474" class="hx-code">  prov:wasDerivedFrom</text>' +
+  '<text x="352" y="492" class="hx-code">    <tspan fill="#e3a2ab">:SOP-PA-003-v3</tspan> .</text></g>' +
+  '</svg>';
+}
+function renderHome() {
+  const root = $("#view-home");
+  if (root.dataset.built) return;
+  root.dataset.built = "1";
+  const ups = upstreamRepos().length;
+  const byTier = k => D.components.filter(c => c.t === k);
+  const stages = D.tiers.map((t, i) =>
+    '<li class="hs rv" style="--d:' + (i * 60) + 'ms"><span class="hs-n">' + pad2(t.k) + '</span><h3>' + esc(t.n) + '</h3><p>' + esc(t.s) + '</p><div class="hs-c">' +
+    byTier(t.k).map(c => '<button type="button" data-comp="' + c.id + '">' + esc(c.n) + "</button>").join("") + "</div></li>").join("");
+  const rides = TRACKS.map(k => { const st = D.tracks[k].steps, u = TRACK_UI[k];
+    return '<article class="hj rv" style="--lc:' + u.color + '"><div class="hj-top"><span class="pip ' + u.cls + '">' + u.letter + '</span><span class="micro">Line ' + u.letter + " · " + st.length + ' stops</span></div>' +
+      '<h3>' + esc(trackName(k)) + '</h3><ol class="hj-path"><li>' + esc(st[0][1]) + '</li><li class="gap">' + (st.length - 2) + ' stops</li><li>' + esc(st[st.length - 1][1]) + '</li></ol>' +
+      '<button type="button" class="hj-go" data-ride="' + k + '">Ride this line <span aria-hidden="true">→</span></button></article>'; }).join("");
+  root.innerHTML =
+  '<div class="home">' +
+  '<header class="hh"><div class="hh-copy">' +
+    '<div class="micro rv" style="--d:0ms">NG-ONT &nbsp;·&nbsp; Open-source pipeline &nbsp;·&nbsp; Healthcare claims</div>' +
+    '<h1 class="hh-t rv" style="--d:80ms">Approved procedures, turned into a <em>governed</em> ontology.</h1>' +
+    '<p class="hh-d rv" style="--d:160ms">' + A("Every approved SOP, wiki page and database schema becomes reviewed, versioned Turtle. Every fact traces back to the sentence it came from, and nothing ships until a person approves it.") + '</p>' +
+    '<div class="hh-cta rv" style="--d:240ms"><button type="button" class="cta" data-view="map">Explore the architecture <span aria-hidden="true">→</span></button>' +
+    '<button type="button" class="cta ghost" data-ride="sop"><span class="pip la">A</span>Follow one SOP</button>' +
+    '<a class="cta link" href="' + GITHUB + '" target="_blank" rel="noopener noreferrer">Source on GitHub ↗</a></div>' +
+  '</div><figure class="hh-art rv" style="--d:120ms">' + heroArt() + '<figcaption>One sentence in, three linked facts out, each with provenance.</figcaption></figure></header>' +
+  '<section class="hn"><div><b>' + D.components.length + '</b><span>components on the map</span></div><div><b>' + ups + '</b><span>open-source projects reused</span></div><div><b>' + D.formats.length + '</b><span>input formats read</span></div><div><b>1</b><span>output: reviewed Turtle</span></div></section>' +
+  '<section class="hsec"><div class="hsec-h"><span class="micro">The pipeline</span><h2>Eight stages, from source to answer</h2><p>' + A("The top half builds the ontology. The bottom half checks it, puts it in front of reviewers, releases it, and serves it to agents, rules and people. Select any component to open it on the map.") + '</p></div>' +
+  '<ol class="hstages">' + stages + '</ol></section>' +
+  '<section class="hsec"><div class="hsec-h"><span class="micro">Guided rides</span><h2>Three lines through the system</h2><p>Each line is a narrated walkthrough. A token travels stop to stop and shows exactly what is passed along, with real inputs and code.</p></div>' +
+  '<div class="hjs">' + rides + '</div></section>' +
+  '<section class="hq"><blockquote class="rv">Schema first. Grounded in the source text. <em>Nothing ships without a human.</em></blockquote>' +
+  '<div class="hp">' + [["Schema first", "LinkML defines the classes once; OWL and SHACL shapes are generated from it."], ["Grounded", "Every extracted fact carries the character span it came from."], ["Gated", "SHACL and an eval gate block bad output before a reviewer sees it."], ["Versioned", "Each SOP version is its own named graph with PROV-O provenance."]]
+      .map((x, i) => '<div class="rv" style="--d:' + (i * 70) + 'ms"><span class="hs-n">' + pad2(i + 1) + '</span><h3>' + esc(x[0]) + '</h3><p>' + A(x[1]) + '</p></div>').join("") + '</div></section>' +
+  '<footer class="hf"><h2>See how it fits together.</h2><div class="hh-cta"><button type="button" class="cta" data-view="map">Open the map <span aria-hidden="true">→</span></button><button type="button" class="cta ghost" data-view="anatomy">Anatomy of a fact</button><button type="button" class="cta ghost" data-view="formats">Parsers by format</button></div></footer>' +
+  '</div>';
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { root: root, threshold: .12 });
+    $$(".rv", root).forEach(el => io.observe(el));
+  } else $$(".rv", root).forEach(el => el.classList.add("in"));
+}
+
 function renderUpgrades() {
   const U = D.upgrades.slice().sort((a, b) => a.order - b.order);
   const areas = ["All"].concat(Array.from(new Set(U.map(u => u.area))));
@@ -965,6 +1047,7 @@ function initEvents() {
     if ((b = q("[data-gl]"))) { openGloss(b.dataset.gl); return; }
     if (!q("#pop")) hidePop();
     if ((b = q("[data-copy]"))) { doCopy(b); return; }
+    if ((b = q("[data-ride]"))) { startTrack(b.dataset.ride); return; }
     if ((b = q("[data-view]"))) { go(b.dataset.view); return; }
     if ((b = q("[data-comp]"))) { selectComp(b.dataset.comp, "user"); return; }
     if ((b = q("[data-file]"))) { openFile(b.dataset.file); return; }
