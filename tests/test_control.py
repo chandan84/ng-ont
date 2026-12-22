@@ -1,4 +1,5 @@
 """Control plane: sign-in, approval rules, tamper checks, chat grounding, sources. Claude is replaced by a script here."""
+import hashlib
 import json
 import os
 import threading
@@ -55,9 +56,17 @@ def as_(app):
     return make
 
 
-def draft(facts, version="3", doc="SOP-PA-003", by="ann@x.co"):
+def draft(facts, version="3", doc="SOP-PA-003", by="ann@x.co", parts=None):
+    prov = graph.provenance_quads(doc, version, source="x", sha256="a", model="m", prompt="p")
+    if parts:
+        from ngont.store import shared
+
+        data = json.dumps(parts).encode()
+        sha = hashlib.sha256(data).hexdigest()
+        shared().put(rules.text_key(doc, version, sha), data)
+        prov.append(graph.Quad(graph.graph_iri(doc, version), graph.ng("textSha"), graph.Literal(sha), graph.NamedNode(release.settings.registry)))
     return gov.submit(kind="document", doc_id=doc, version=version, title=doc, by=by, quads=graph.facts_to_quads(facts, doc, version),
-                      prov=graph.provenance_quads(doc, version, source="x", sha256="a", model="m", prompt="p"))
+                      prov=prov)
 
 
 def vote(c, cid, verdict="approve", **kw):
@@ -295,7 +304,7 @@ def test_undo_brings_back_the_old_rule_and_silences_the_wrong_one(as_):
     assert ann.post("/api/restore", json={"doc_id": "WIKI-1", "version": "8.1", "reason": "xxx"}).status_code == 404
 
 
-def test_the_independent_checker_agrees_and_catches_forgery(as_, live, tmp_path, facts_v3, monkeypatch, capsys):
+def test_the_independent_checker_agrees_and_catches_forgery(as_, tmp_path, facts_v3, monkeypatch, capsys):
     import sys
 
     from ngont.store import shared
@@ -308,7 +317,9 @@ def test_the_independent_checker_agrees_and_catches_forgery(as_, live, tmp_path,
         a, b = f["span"]
         text = text[:a] + f["text"].ljust(b - a)[:b - a] + text[b:]
     heads = {f["heading"] for f in facts_v3} if "heading" in facts_v3[0] else {q.object.value.split("§")[1].rsplit(" chars", 1)[0] for q in graph.facts_to_quads(facts_v3, "SOP-PA-003", "3") if "§" in q.object.value}
-    shared().put("texts/SOP-PA-003/v3.json", json.dumps([{"heading": h, "text": text} for h in heads]).encode())
+    cid = draft(facts_v3, parts=[{"heading": h, "text": text} for h in heads])
+    vote(as_("bob@x.co"), cid)
+    vote(as_("cat@x.co"), cid)
     for k in shared().keys(""):
         (root / k).parent.mkdir(parents=True, exist_ok=True)
         (root / k).write_bytes(shared().get(k)[0])
@@ -429,7 +440,7 @@ def test_one_user_cannot_read_anothers_chat(as_, live, monkeypatch):
     r = ask(as_("vic@x.co"), "SECRET-QUESTION").json()
     ask(as_("eve@x.co"), "hello", conversation=r["conversation"])
     assert "SECRET-QUESTION" not in json.dumps(s.calls[1])
-    assert as_("eve@x.co").post("/api/chat/flag", json={"message": r["id"], "comment": "xxx"}).status_code == 404
+    assert as_("eve@x.co").post("/api/chat/flag", json={"message": r["id"], "conversation": r["conversation"], "comment": "xxx"}).status_code == 404
 
 
 @pytest.mark.parametrize("text,hit", [("SSN 123-45-6789", True), ("MRN: 00482913", True), ("DOB 4/12/1961", True), ("Medicare 1EG4-TE5-MK72", True),

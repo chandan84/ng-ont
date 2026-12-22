@@ -53,8 +53,8 @@ classes:
     description: A business term that names a data field; linked to database columns via SSSOM.
     attributes:
       id: {identifier: true}
-      label: {required: true}
-      source_span: {required: true}
+      label: {required: true, multivalued: true, description: "Several when documents spell it differently"}
+      source_span: {required: true, multivalued: true, description: "One per document that names the term"}
       exact_match: {slot_uri: skos:exactMatch, range: uriorcurie, multivalued: true}
       close_match: {slot_uri: skos:closeMatch, range: uriorcurie, multivalued: true}
 

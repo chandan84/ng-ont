@@ -22,11 +22,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-extract = ["docling>=2", "langextract>=1.6", "litellm>=1.50"]
+extract = ["docling>=2", "langextract>=1.6", "litellm>=1.50", "anthropic>=2.25"]
 code = ["tree-sitter>=0.25", "tree-sitter-java>=0.23", "tree-sitter-python>=0.25"]
 tables = ["pandas>=2", "openpyxl>=3"]
 optimize = ["dspy>=3"]
-align = ["ontoaligner>=1.9"]
+align = ["ontoaligner>=1.9", "anthropic>=2.25"]
 agents = ["mcp>=2"]
 control = ["anthropic>=2.25", "sqlalchemy>=2.1", "psycopg[binary]>=3.2", "pyjwt>=2.10", "google-auth>=2.40", "requests>=2.32", "python-multipart>=0.0.20",
   "pypdf>=6", "python-docx>=1.2", "python-pptx>=1.0", "ng-ont[code,tables]"]

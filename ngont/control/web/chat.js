@@ -38,7 +38,7 @@ function answer(r) {
     const f = el("button", "quiet", "Report a problem");
     f.onclick = () => {
       const t = el("textarea"), s = el("button", "btn ghost small", "Send report"), c = el("div", "card", t, s); t.setAttribute("aria-label", "What is wrong?"); t.placeholder = "What is wrong?"; f.replaceWith(c); t.focus();
-      s.onclick = async () => { s.disabled = true; try { const x = await call("/chat/flag", { message: r.id, comment: t.value }); c.replaceWith(el("p", "muted", `Thank you. This is ticket ${x.ticket}.`)); } catch (e) { s.disabled = false; c.append(el("p", "bad", e.message)); } };
+      s.onclick = async () => { s.disabled = true; try { const x = await call("/chat/flag", { message: r.id, conversation: r.conversation, comment: t.value }); c.replaceWith(el("p", "muted", `Thank you. This is ticket ${x.ticket}.`)); } catch (e) { s.disabled = false; c.append(el("p", "bad", e.message)); } };
     };
     box.append(f);
   }

@@ -188,23 +188,23 @@ def retire(store: Store, doc_id: str, by: str, when: datetime | None = None) -> 
     raise OutOfDate(f"{doc_id} is not live")
 
 
+def expand(curie: str) -> NamedNode:
+    """Raises ValueError when the result is not a valid IRI."""
+    for p, ns in {"sop:": settings.sop, "skos:": PREFIXES["skos"], "db:": settings.base + "db/"}.items():
+        if curie.startswith(p):
+            return NamedNode(ns + curie[len(p):])
+    return NamedNode(curie)
+
+
 def set_mappings(store: Store, rows: list[dict]) -> NamedNode:
     """Replace the mappings graph with the approved SSSOM rows (as SKOS triples)."""
     g = NamedNode(settings.graph_base + "mappings")
     for q in list(store.quads_for_pattern(None, None, None, g)):
         store.remove(q)
-    expand = {"sop:": settings.sop, "skos:": PREFIXES["skos"], "db:": settings.base + "db/"}
-
-    def iri(curie: str) -> NamedNode:
-        for p, ns in expand.items():
-            if curie.startswith(p):
-                return NamedNode(ns + curie[len(p):])
-        return NamedNode(curie)
-
     for r in rows:
         if not r["reviewer_label"].strip():            # a proposal nobody reviewed is not a fact
             continue
-        store.add(Quad(iri(r["subject_id"]), iri(r["predicate_id"]), iri(r["object_id"]), g))
+        store.add(Quad(expand(r["subject_id"]), expand(r["predicate_id"]), expand(r["object_id"]), g))
     _set_status(store, g, "current")
     return g
 

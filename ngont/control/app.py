@@ -179,7 +179,7 @@ def waiting_for(s, w: Who) -> set[int]:
     if "approve" not in w.can:
         return set()
     single = gov.get_settings()["approval_mode"] == "single"
-    open_ = [c for c in s.scalars(select(Change).where(Change.tenant == TENANT, Change.status == "in_review")) if single or c.created_by != w.email]
+    open_ = [c for c in s.scalars(select(Change).where(Change.tenant == TENANT, Change.status == "in_review")) if single or w.email not in gov.authors(c)]
     done = {(r.change_id, r.content_sha) for r in s.scalars(select(Review).where(Review.reviewer == w.email, Review.verdict == "approve", Review.change_id.in_([c.id for c in open_])))}
     return {c.id for c in open_ if (c.id, gov.content_sha(c)) not in done}
 
@@ -202,7 +202,9 @@ def change(cid: int, w: Who = Depends(need("read"))):
         names, needed = gov.standing(s, c, mode)
         reviews = [{"reviewer": r.reviewer, "verdict": r.verdict, "mode": r.mode, "comment": r.comment, "at": gov.stamp(r.at),
                     "counts": r.content_sha == gov.content_sha(c)} for r in s.scalars(select(Review).where(Review.change_id == cid).order_by(Review.id))]
-    facts, live = [], rules.view()["live"]
+    view = rules.view()
+    facts, live = [], {f["id"]: f for f in view["all"] if f["doc"] == c.doc_id and f["status"] == "current"}
+    text = (c.doc_id, c.version, c.payload["text_sha"]) if c.payload.get("text_sha") else None
     if c.draft:
         per: dict[str, dict] = {}
         for q in gov.quads_of(c.draft)[0]:
@@ -211,19 +213,19 @@ def change(cid: int, w: Who = Depends(need("read"))):
         for iri, p in per.items():
             fid = iri.removeprefix(settings.sop)
             old = live.get(fid)
-            mine = bool(old and old["doc"] == c.doc_id)
+            mine = bool(old)
             now_ = {k: sorted(p.get(k, [])) for k in ("requires_auth", "cites_code", "max_days", "effective_from", "counted_from", "lob")}
             had = {"requires_auth": [str(old["requires_auth"]).lower()] if old["requires_auth"] is not None else [], "cites_code": old["codes"],
                    **{k: [old[k]] if old.get(k) else [] for k in ("max_days", "effective_from", "counted_from", "lob")}} if mine else now_
             facts.append({"iri": iri, "id": fid, "was": {k: v for k, v in had.items() if v != now_[k]}, "type": p["type"][0], "text": (p.get("text") or p.get("label") or [""])[0],
                           "source": (p.get("source_span") or [""])[0], "known": mine,
                           "fields": {k: v for k, v in p.items() if k not in ("type", "text", "label", "source_span")},
-                          "evidence": rules.evidence((p.get("source_span") or [""])[0])})
+                          "evidence": rules.evidence((p.get("source_span") or [""])[0], text)})
     diff = gov.difference(c) if c.status in ("in_review", "failed", "publishing") else {"added": [], "removed": []}
-    gone = [f for f in live.values() if f["doc"] == c.doc_id and f["id"] not in {x["id"] for x in facts if x["iri"] not in c.rejected}] if c.kind != "links" and c.status == "in_review" else []
+    gone = [f for f in live.values() if f["id"] not in {x["id"] for x in facts if x["iri"] not in c.rejected}] if c.kind != "links" and c.status == "in_review" else []
     return brief(c) | {"facts": facts, "rejected": c.rejected, "payload": c.payload, "content_sha": gov.content_sha(c), "diff": diff, "removed_rules": gone,
                        "reviews": reviews, "approvals": len(names), "needed": needed, "mode": mode,
-                       "may_approve": "approve" in w.can and not (mode == "standard" and w.email == c.created_by)}
+                       "may_approve": "approve" in w.can and not (mode == "standard" and w.email in gov.authors(c))}
 
 
 class Selection(BaseModel):
@@ -264,7 +266,7 @@ class Amend(BaseModel):
 
 @app.post("/api/amend")
 def amend(b: Amend, w: Who = Depends(need("propose"))):
-    return {"change": gov.amend(b.fact, b.model_dump(exclude={"fact", "reason"}), w.email, b.reason)}
+    return {"change": gov.amend(b.fact, b.model_dump(exclude={"fact", "reason"}), w.actor, b.reason)}
 
 
 class Retire(BaseModel):
@@ -352,6 +354,7 @@ def download(name: OneOf["ontology.ttl", "ontology.trig"], w: Who = Depends(need
 @app.post("/api/upload")
 def upload(file: UploadFile = File(), doc_id: str = Form(), version: str = Form(), w: Who = Depends(need("submit"))):
     name = Path(file.filename or "").name
+    gov.no_patient_data(name, doc_id)
     if not name.lower().endswith(sources.TYPES):
         raise HTTPException(422, "Use " + ", ".join(sources.TYPES))
     if not (sources.NAME.match(doc_id) and sources.NAME.match(version)):
@@ -381,6 +384,7 @@ def connectors(w: Who = Depends(need("read"))):
 
 @app.post("/api/connectors")
 def add_connector(b: NewConnector, w: Who = Depends(need("manage"))):
+    gov.no_patient_data(b.name)
     c = Connector(kind=b.kind, name=b.name, config=sources.check_connector(b.kind, b.config, b.secret), secret=b.secret, nightly=b.nightly)
     with session() as s:
         s.add(c)
@@ -395,6 +399,8 @@ def drop_connector(cid: int, w: Who = Depends(need("manage"))):
         c = _mine(s, Connector, cid)
         gov.audit(s, w.email, "source.removed", f"source:{cid}", name=c.name)
         s.delete(c)
+    for k in shared().keys(f"sources/{cid}/"):              # its column lists, so that nothing is compared with them later
+        shared().delete(k)
     return {"ok": True}
 
 
@@ -420,7 +426,7 @@ def _mine(s, model, row_id: int):
 @app.get("/api/jobs")
 def jobs(w: Who = Depends(need("read"))):
     with session() as s:
-        return [{k: getattr(j, k) for k in ("id", "kind", "title", "status", "result", "error", "created_by")} | {"at": gov.stamp(j.at), "finished_at": gov.stamp(j.finished_at)}
+        return [{k: getattr(j, k) for k in ("id", "kind", "title", "status", "result", "error", "created_by")} | {"at": gov.stamp(j.at), "finished_at": gov.stamp(j.finished_at), "stuck": sources.stuck(j)}
                 for j in s.scalars(select(Job).where(Job.tenant == TENANT).order_by(Job.id.desc()).limit(50))]
 
 
@@ -428,9 +434,9 @@ def jobs(w: Who = Depends(need("read"))):
 def retry(jid: int, w: Who = Depends(need("submit"))):
     with session() as s:
         j = _mine(s, Job, jid)
-        if j.status != "failed":
+        if j.status != "failed" and not sources.stuck(j):
             raise HTTPException(409, "Only a failed job can be run again.")
-        j.status = "queued"
+        j.status, j.at, j.error = "queued", now(), ""
         gov.audit(s, w.email, "job.retried", f"job:{jid}")
     sources.dispatch(jid)
     return {"ok": True}
@@ -449,24 +455,22 @@ def ask(b: Ask, w: Who = Depends(need("chat"))):
 
 class Flag(BaseModel):
     message: int
+    conversation: str = Field(max_length=40)                 # message numbers can be guessed, this cannot
     comment: str = Field(min_length=3, max_length=2000)
 
 
 @app.post("/api/chat/flag")
 def flag(b: Flag, w: Who = Depends(need("chat"))):
-    from ngont.control import privacy
-
-    if privacy.scan(b.comment):
-        raise HTTPException(422, "Remove the patient details from your comment first.")
+    gov.no_patient_data(b.comment)
     with session() as s:
         m = _mine(s, Message, b.message)
-        if m.user != w.email:
+        if m.user != w.email or m.conversation != b.conversation:
             raise HTTPException(404, "Not found.")
-        t = Ticket(kind="chat", title=b.comment[:120], created_by=w.email,
+        t = Ticket(kind="chat", title=b.comment[:120], created_by=w.actor,
                    detail={"comment": b.comment, "question": m.question, "answer": m.answer, "citations": m.citations, "release": m.release})
         s.add(t)
         s.flush()
-        gov.audit(s, w.email, "ticket.opened", f"ticket:{t.id}", message=m.id)
+        gov.audit(s, w.actor, "ticket.opened", f"ticket:{t.id}", message=m.id)
     gov.emit("ticket.opened", ticket=t.id, title=t.title)
     return {"ticket": t.id}
 
@@ -486,6 +490,7 @@ class Resolve(BaseModel):
 def resolve(tid: int, b: Resolve, w: Who = Depends(need("read"))):
     if not w.can & {"submit", "approve"}:
         raise HTTPException(403, f"Your role ({w.role}) cannot do this.")
+    gov.no_patient_data(b.resolution)
     with session() as s:
         t = _mine(s, Ticket, tid)
         t.status, t.resolution, t.resolved_by = "closed", b.resolution, w.email
@@ -511,7 +516,7 @@ def write_setting(key: str, b: SettingIn, w: Who = Depends(need("manage"))):
 
 
 class UserIn(BaseModel):
-    email: str = Field(max_length=254)
+    email: str = Field(max_length=200)
     role: OneOf["viewer", "editor", "approver", "auditor", "admin"]
     active: bool = True
 
@@ -558,6 +563,7 @@ def tokens(w: Who = Depends(need("manage"))):
 
 @app.post("/api/tokens")
 def add_token(b: TokenIn, w: Who = Depends(need("manage"))):
+    gov.no_patient_data(b.name)
     t, raw = auth.new_token(b.name, b.role, b.days, w.email)
     with session() as s:
         s.add(t)
@@ -591,6 +597,7 @@ def add_site(b: SiteIn, w: Who = Depends(need("manage"))):
     ok = r"https://[a-z0-9.-]+(:\d+)?" if auth.in_cloud() else r"https?://[a-z0-9.-]+(:\d+)?"
     if not all(re.fullmatch(ok, o) for o in b.origins):
         raise HTTPException(422, "Write each origin like https://claims.example.com, without a path.")
+    gov.no_patient_data(b.name)
     x = WidgetSite(name=b.name, origins=b.origins)
     with session() as s:
         s.add(x)
@@ -661,6 +668,8 @@ def widget_session(b: WidgetLogin):
         raise HTTPException(401, "The site's sign-in for this user is not valid.")
     if not auth.EMAIL.match(c["sub"]) or c["exp"] - c["iat"] > 600:
         raise HTTPException(401, "The token needs an email in sub and may last 10 minutes at most.")
+    if not auth.user_of(c["sub"].lower()):
+        raise HTTPException(403, "This person is not on the ng-ont user list. Ask an admin to add them.")
     return {"token": auth.make_widget_token(c["sub"].lower(), x.id)}
 
 
@@ -675,7 +684,8 @@ def widget_demo(w: Who = Depends(need("chat"))):
 @app.post("/internal/jobs/{jid}")
 def internal_job(jid: int, request: Request):
     auth.verify_google_caller(request)
-    sources.run_job(jid)
+    if not sources.run_job(jid):
+        raise HTTPException(503, "Still running. Ask again later.")       # Cloud Tasks then delivers it again
     return {"ok": True}
 
 

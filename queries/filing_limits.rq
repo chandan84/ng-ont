@@ -1,11 +1,11 @@
 # Every approved filing limit, current and past, with its start date (query release/ontology.trig)
 PREFIX sop:   <https://payer.example/sop/>
 PREFIX ngont: <https://w3id.org/ngont/>
-SELECT ?lob ?max_days ?counted_from ?carc ?effective_from ?source ?approved_by ?approved_at WHERE {
+SELECT ?doc ?version ?status ?lob ?max_days ?counted_from ?carc ?effective_from ?source ?approved_by ?approved_at WHERE {
   GRAPH ?g {
     ?limit a sop:FilingLimit ; sop:lob ?lob ; sop:max_days ?max_days ; sop:counted_from ?counted_from ;
            sop:effective_from ?effective_from ; sop:cites_code ?carc ; sop:source_span ?source .
   }
-  GRAPH <https://payer.example/graph/registry> { ?g ngont:status ?status ; ngont:approvedBy ?approved_by ; ngont:approvedAt ?approved_at }
+  GRAPH <https://payer.example/graph/registry> { ?g ngont:docId ?doc ; ngont:version ?version ; ngont:status ?status ; ngont:approvedBy ?approved_by ; ngont:approvedAt ?approved_at }
 }
 ORDER BY ?lob ?effective_from ?approved_at

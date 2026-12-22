@@ -37,17 +37,19 @@ def check_audit(file: Path, store: Path, tenant: str) -> tuple[list[str], list[d
 
 def check_approvals(rows: list[dict]) -> list[str]:
     bad, made, votes = [], {}, defaultdict(dict)
+    unproven = ("token:", "widget:")                         # callers whose name does not prove that a second person was there
     for r in rows:
         t, d = r["target"], r["detail"]
         if r["action"] == "change.submitted":
-            made[t] = r["actor"]
+            made[t] = ({r["actor"], d.get("owner"), r["actor"].split(":", 2)[-1]}, bool(d.get("via")) or r["actor"].startswith(unproven))
         elif r["action"] == "change.approved":
             votes[t, d["content"]][r["actor"]] = d
         elif r["action"] == "change.published":
             got = votes[t, d["content"]]
             single = any(v["mode"] == "single" for v in got.values())
-            others = [a for a in got if a != made.get(t)]
-            need = 2 if any(v["risk"] == "high" for v in got.values()) else 1
+            who, doubt = made.get(t, (set(), True))
+            others = [a for a in got if a not in who]
+            need = 2 if doubt or any(v["risk"] == "high" for v in got.values()) else 1
             if single:
                 print(f"note: {t} went live in single-person mode ({', '.join(got)})")
             elif len(others) < need:
@@ -65,6 +67,7 @@ def check_facts(store: Path) -> tuple[list[str], int, int]:
         else:
             graphs[q.graph_name.value][q.subject.value][key].append(val)
     bad, found, amended = [], 0, 0
+    texts = {(m["docId"], m["version"]): m.get("textSha") for m in meta.values() if "docId" in m}
     for g, m in meta.items():
         if m.get("status") != "current" or "docId" not in m:
             continue
@@ -81,7 +84,9 @@ def check_facts(store: Path) -> tuple[list[str], int, int]:
                 bad.append(f"rule: {iri} names no source")
             else:
                 doc, ver, head, a, b = hit[1], hit[2], hit[3], int(hit[4]), int(hit[5])
-                f = store / f"texts/{doc}/v{ver}.json"
+                f = store / f"texts/{doc}/v{ver}/{texts.get((doc, ver))}.json"
+                if f.exists() and hashlib.sha256(f.read_bytes()).hexdigest() != f.stem:
+                    bad.append(f"text: {f.name} of {doc} v{ver} was altered")
                 parts = json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
                 quotes = {s["text"][a:b] for s in parts if s["heading"] == head}
                 want = (p.get("text") or p.get("label") or [""])[0]

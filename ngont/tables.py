@@ -30,17 +30,25 @@ def read(path: str, template: str, doc_id: str, version: str) -> list[dict]:
     if missing:
         raise ValueError(f"template mismatch, missing columns: {sorted(missing)}")
 
-    df = df[list(spec["columns"])].rename(columns=spec["columns"])
+    df = df[list(spec["columns"])]
     facts = []
-    for i, r in enumerate(df.to_dict("records"), start=2):        # row 1 is the header
+    for i, raw in enumerate(df.to_dict("records"), start=2):      # row 1 is the header
+        r = {spec["columns"][k]: v for k, v in raw.items()}
+        if pd.isna(r["text"]) or not str(r["text"]).strip():
+            continue
+        text, row, at = str(r["text"]).strip(), "", 0
+        for k, v in raw.items():                                  # the row as text, so a citation can point at the words
+            row += (" | " if row else "") + f"{k}: "
+            at = len(row) if spec["columns"][k] == "text" else at
+            row += "" if pd.isna(v) else str(v).strip()
         facts.append({
             "class": "step",
-            "text": str(r["text"]).strip(),
+            "text": text,
             "attrs": {
                 "requires_auth": "true" if str(r["requires_auth"]).strip().upper() == "Y" else "false",
                 "cites_code": str(r["cites_code"]).strip() if pd.notna(r["cites_code"]) else "",
             },
             "doc": doc_id, "version": version,
-            "section": f"sheet {spec['sheet']} row {i}", "span": (0, 0),
+            "section": f"sheet {spec['sheet']} row {i}", "span": (at, at + len(text)), "row": row,
         })
     return facts

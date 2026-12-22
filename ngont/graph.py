@@ -100,7 +100,24 @@ def facts_to_quads(facts: list[dict], doc_id: str, version: str) -> list[Quad]:
             else:
                 quads.append(Quad(s, sop("label"), Literal(f["text"]), g))
             quads.append(Quad(s, sop("source_span"), Literal(span), g))
-    return quads
+    return _merge_repeats(quads)
+
+
+def _merge_repeats(quads: list[Quad]) -> list[Quad]:
+    """A document may say the same thing twice. That is one fact, cited where it stands first.
+    If one place asks for prior authorization and another does not, it is asked for. Two different filing limits
+    for one line of business stay in conflict, so the schema check refuses them."""
+    first, auth, out = set(), sop("requires_auth"), []
+    needed = {q.subject for q in quads if q.predicate == auth and q.object.value == "true"}
+    for q in dict.fromkeys(quads):
+        if q.predicate in (sop("text"), sop("label"), sop("source_span")):
+            if (q.subject, q.predicate) in first:
+                continue
+            first.add((q.subject, q.predicate))
+        if q.predicate == auth and q.object.value == "false" and q.subject in needed:
+            continue
+        out.append(q)
+    return out
 
 
 def provenance_quads(doc_id: str, version: str, *, source: str, sha256: str, model: str,

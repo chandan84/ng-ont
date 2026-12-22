@@ -10,11 +10,12 @@ class Invalid(ValueError):
     """The new view breaks the schema, so it is not published."""
 
 
-def apply(store) -> list[dict]:
-    """Returns the links that need review again."""
-    release.set_mappings(store, rows_of(mapping("claims.sssom.tsv")))
-    stale = code_links.apply(store, rows_of(mapping("code_links.sssom.tsv")))
-    stale += service_codes.apply(store, rows_of(mapping("service_codes.tsv")))
+def apply(store, trial: dict | None = None) -> list[dict]:
+    """Returns the links that need review again. trial: file -> rows to use instead of the saved ones."""
+    rows = lambda file: (trial or {}).get(file) or rows_of(mapping(file))
+    release.set_mappings(store, rows("claims.sssom.tsv"))
+    stale = code_links.apply(store, rows("code_links.sssom.tsv"))
+    stale += service_codes.apply(store, rows("service_codes.tsv"))
     ok, report = validate.check_turtle(serialize(release.current_triples(store), format=RdfFormat.TURTLE))
     if not ok:
         raise Invalid(report)

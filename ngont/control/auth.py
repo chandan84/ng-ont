@@ -27,7 +27,7 @@ ROLES = {
     "admin": EVERYONE | {"submit", "approve", "audit", "manage"},
 }
 COOKIE, HOURS = "ngont_session", 10
-EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL = re.compile(r"^[^@\s:]+@[^@\s:]+\.[^@\s:]+$")              # no colon: "token:" and "widget:" name other callers
 in_cloud = lambda: bool(os.environ.get("K_SERVICE"))
 _dev_key = secrets.token_hex(32)
 
@@ -49,9 +49,14 @@ class Who:
     channel: str = "control-plane"
 
     @property
+    def actor(self) -> str:
+        """The name on changes and in the audit log. A host site vouches for a widget user, so that is not proof of a second person."""
+        return f"{self.channel}:{self.email}" if self.via == "widget" else self.email
+
+    @property
     def can(self) -> set[str]:
         if self.via == "widget":
-            return {"chat", "propose"}
+            return {"chat", "propose"} & ROLES[self.role]
         if self.via == "token":
             return ROLES[self.role] - {"approve", "manage"}        # a program never approves
         return ROLES[self.role]
@@ -107,7 +112,7 @@ def who(request: Request) -> Who:
         with session() as s:
             t = s.scalar(select(ApiToken).where(ApiToken.tenant == TENANT, ApiToken.digest == digest(bearer), ~ApiToken.revoked))
             if t and aware(t.expires_at) > now():
-                return Who(f"token:{t.name}", t.role, "token", "api")
+                return Who(f"token:{t.id}:{t.name}", t.role, "token", "api")
         raise HTTPException(401, "This API token is not valid.")
     if bearer:
         try:
@@ -118,7 +123,10 @@ def who(request: Request) -> Who:
             site = s.get(WidgetSite, c["site"]) if c["site"] else None
         if c["ten"] != TENANT or (c["site"] and not (site and site.active)):
             raise HTTPException(401, "This site may no longer use the chat.")
-        return Who(c["sub"], "viewer", "widget", f"widget:{site.name}" if site else "widget:demo")
+        user = user_of(c["sub"])
+        if not user:
+            raise HTTPException(401, "This account has no access.")
+        return Who(user.email, user.role, "widget", f"widget:{c['site']}")
     try:
         c = jwt.decode(request.cookies.get(COOKIE, ""), key("session"), ["HS256"], options={"require": ["exp", "sub"]})
     except jwt.PyJWTError:

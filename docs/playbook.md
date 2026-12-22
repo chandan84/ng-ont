@@ -85,7 +85,10 @@ Postgres, Oracle, MySQL and SQL Server work. DB2 does not yet: use `scripts/db_s
 
 ## 5. Approve, undo, single-person mode
 
-- A change that can alter a claim decision needs two people, neither of them its author. Anything else needs one.
+- A change that can alter a claim decision needs two people, neither of them its author. So does removing or rewording any live step or limit. Anything else needs one.
+- A change sent through the chat widget, an API token or a wiki page always needs two, because the app cannot prove who wrote it. The owner of a token never
+  counts as an approver of what it sent.
+- Two corrections of the same document at once: the first goes live, the second is refused and says so. Send it again. A change that cannot go live can be closed.
 - **Alone for now?** Governance > Use single-person mode. Give a reason. A yellow bar stays on every page, and each approval is marked for good.
   Go back to two people the same way.
 - **A wrong rule went live?** Documents > the version before > Bring back. It goes through approval and then replaces the wrong version. The wrong one no longer

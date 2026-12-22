@@ -30,31 +30,31 @@ sop:CarcCode a owl:Class ;
 	linkml:permissible_values sop:CarcCode\#16 , sop:CarcCode\#197 , sop:CarcCode\#29 .
 sop:CodeUnit a owl:Class ;
 	rdfs:label "CodeUnit" ;
-	rdfs:subClassOf _:c14n1 , _:c14n103 , _:c14n106 , _:c14n111 , _:c14n16 , _:c14n19 , _:c14n21 , _:c14n28 , _:c14n35 , _:c14n37 , _:c14n41 , _:c14n46 , _:c14n48 , _:c14n51 , _:c14n57 , _:c14n59 , _:c14n62 , _:c14n78 , _:c14n79 , _:c14n81 , _:c14n83 , _:c14n89 , _:c14n92 , _:c14n93 , _:c14n96 ;
+	rdfs:subClassOf _:c14n1 , _:c14n102 , _:c14n105 , _:c14n110 , _:c14n16 , _:c14n19 , _:c14n21 , _:c14n28 , _:c14n35 , _:c14n37 , _:c14n41 , _:c14n45 , _:c14n47 , _:c14n50 , _:c14n56 , _:c14n58 , _:c14n61 , _:c14n77 , _:c14n78 , _:c14n80 , _:c14n82 , _:c14n88 , _:c14n91 , _:c14n92 , _:c14n95 ;
 	skos:definition "One method or function at a merged commit, lifted from its syntax tree." ;
 	skos:inScheme <https://payer.example/sop> .
 sop:FilingLimit a owl:Class ;
 	rdfs:label "FilingLimit" ;
-	rdfs:subClassOf _:c14n100 , _:c14n105 , _:c14n15 , _:c14n3 , _:c14n32 , _:c14n34 , _:c14n4 , _:c14n43 , _:c14n47 , _:c14n49 , _:c14n52 , _:c14n53 , _:c14n55 , _:c14n56 , _:c14n63 , _:c14n64 , _:c14n65 , _:c14n73 , _:c14n84 , _:c14n9 , _:c14n91 , _:c14n95 , _:c14n99 ;
+	rdfs:subClassOf _:c14n104 , _:c14n15 , _:c14n3 , _:c14n32 , _:c14n34 , _:c14n4 , _:c14n42 , _:c14n46 , _:c14n48 , _:c14n51 , _:c14n52 , _:c14n54 , _:c14n55 , _:c14n62 , _:c14n63 , _:c14n64 , _:c14n72 , _:c14n83 , _:c14n9 , _:c14n90 , _:c14n94 , _:c14n98 , _:c14n99 ;
 	skos:definition "How long after the date of service a claim may arrive, for one line of business." ;
 	skos:inScheme <https://payer.example/sop> .
 sop:Procedure a owl:Class ;
 	rdfs:label "Procedure" ;
-	rdfs:subClassOf _:c14n102 , _:c14n2 , _:c14n20 , _:c14n22 , _:c14n24 , _:c14n58 , _:c14n7 , _:c14n70 , _:c14n72 , _:c14n85 , _:c14n97 ;
+	rdfs:subClassOf _:c14n101 , _:c14n2 , _:c14n20 , _:c14n22 , _:c14n24 , _:c14n57 , _:c14n69 , _:c14n7 , _:c14n71 , _:c14n84 , _:c14n96 ;
 	skos:definition "An approved SOP at a specific version." ;
 	skos:inScheme <https://payer.example/sop> .
 sop:Role a owl:Class ;
 	rdfs:label "Role" ;
-	rdfs:subClassOf _:c14n113 , _:c14n26 , _:c14n31 , _:c14n36 , _:c14n40 , _:c14n5 , _:c14n50 , _:c14n77 , _:c14n8 ;
+	rdfs:subClassOf _:c14n111 , _:c14n26 , _:c14n31 , _:c14n36 , _:c14n40 , _:c14n49 , _:c14n5 , _:c14n76 , _:c14n8 ;
 	skos:inScheme <https://payer.example/sop> .
 sop:Step a owl:Class ;
 	rdfs:label "Step" ;
-	rdfs:subClassOf _:c14n101 , _:c14n104 , _:c14n109 , _:c14n11 , _:c14n13 , _:c14n17 , _:c14n18 , _:c14n25 , _:c14n39 , _:c14n44 , _:c14n45 , _:c14n6 , _:c14n61 , _:c14n67 , _:c14n68 , _:c14n69 , _:c14n74 , _:c14n75 , _:c14n80 , _:c14n86 , _:c14n87 , _:c14n88 , _:c14n94 , _:c14n98 ;
+	rdfs:subClassOf _:c14n100 , _:c14n103 , _:c14n108 , _:c14n11 , _:c14n13 , _:c14n17 , _:c14n18 , _:c14n25 , _:c14n39 , _:c14n43 , _:c14n44 , _:c14n6 , _:c14n60 , _:c14n66 , _:c14n67 , _:c14n68 , _:c14n73 , _:c14n74 , _:c14n79 , _:c14n85 , _:c14n86 , _:c14n87 , _:c14n93 , _:c14n97 ;
 	skos:definition "One action in a procedure, grounded in the source text." ;
 	skos:inScheme <https://payer.example/sop> .
 sop:Term a owl:Class ;
 	rdfs:label "Term" ;
-	rdfs:subClassOf _:c14n0 , _:c14n10 , _:c14n107 , _:c14n108 , _:c14n110 , _:c14n112 , _:c14n12 , _:c14n23 , _:c14n29 , _:c14n38 , _:c14n42 , _:c14n60 , _:c14n82 ;
+	rdfs:subClassOf _:c14n0 , _:c14n10 , _:c14n106 , _:c14n107 , _:c14n109 , _:c14n12 , _:c14n23 , _:c14n29 , _:c14n38 , _:c14n59 , _:c14n81 ;
 	skos:definition "A business term that names a data field; linked to database columns via SSSOM." ;
 	skos:inScheme <https://payer.example/sop> .
 sop:applies_to a owl:DatatypeProperty ;
@@ -138,48 +138,42 @@ _:c14n10 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:id .
 _:c14n100 a owl:Restriction ;
-	owl:allValuesFrom _:c14n54 ;
-	owl:onProperty sop:max_days .
-_:c14n101 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:requires_auth .
-_:c14n102 a owl:Restriction ;
+_:c14n101 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:id .
-_:c14n103 a owl:Restriction ;
+_:c14n102 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:implements .
-_:c14n104 a owl:Restriction ;
+_:c14n103 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:text .
-_:c14n105 a owl:Restriction ;
+_:c14n104 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:id .
-_:c14n106 a owl:Restriction ;
+_:c14n105 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:logic_hash .
-_:c14n107 a owl:Restriction ;
+_:c14n106 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:source_span .
-_:c14n108 a owl:Restriction ;
+_:c14n107 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:exact_match .
-_:c14n109 a owl:Restriction ;
+_:c14n108 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:id .
+_:c14n109 a owl:Restriction ;
+	owl:allValuesFrom xsd:string ;
+	owl:onProperty sop:label .
 _:c14n11 a owl:Restriction ;
 	owl:allValuesFrom sop:CarcCode ;
 	owl:onProperty sop:cites_code .
 _:c14n110 a owl:Restriction ;
-	owl:allValuesFrom xsd:string ;
-	owl:onProperty sop:label .
-_:c14n111 a owl:Restriction ;
 	owl:allValuesFrom xsd:anyURI ;
 	owl:onProperty sop:uses_column .
-_:c14n112 a owl:Restriction ;
-	owl:maxCardinality 1 ;
-	owl:onProperty sop:source_span .
-_:c14n113 a owl:Restriction ;
+_:c14n111 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:label .
 _:c14n12 a owl:Restriction ;
@@ -189,7 +183,7 @@ _:c14n13 a owl:Restriction ;
 	owl:allValuesFrom xsd:anyURI ;
 	owl:onProperty sop:applies_to .
 _:c14n14 rdf:first sop:CarcCode\#16 ;
-	rdf:rest _:c14n66 .
+	rdf:rest _:c14n65 .
 _:c14n15 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:lob .
@@ -242,7 +236,7 @@ _:c14n3 a owl:Restriction ;
 	owl:onProperty sop:text .
 _:c14n30 a rdfs:Datatype ;
 	owl:onDatatype xsd:integer ;
-	owl:withRestrictions _:c14n76 .
+	owl:withRestrictions _:c14n75 .
 _:c14n31 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:label .
@@ -278,124 +272,124 @@ _:c14n41 a owl:Restriction ;
 	owl:allValuesFrom sop:Step ;
 	owl:onProperty sop:implements .
 _:c14n42 a owl:Restriction ;
-	owl:maxCardinality 1 ;
-	owl:onProperty sop:label .
-_:c14n43 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:counted_from .
-_:c14n44 a owl:Restriction ;
+_:c14n43 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:text .
-_:c14n45 a owl:Restriction ;
+_:c14n44 a owl:Restriction ;
 	owl:allValuesFrom xsd:boolean ;
 	owl:onProperty sop:requires_auth .
-_:c14n46 a owl:Restriction ;
+_:c14n45 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:id .
-_:c14n47 a owl:Restriction ;
+_:c14n46 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:lob .
-_:c14n48 a owl:Restriction ;
+_:c14n47 a owl:Restriction ;
 	owl:allValuesFrom sop:CodeUnit ;
 	owl:onProperty sop:calls .
-_:c14n49 a owl:Restriction ;
+_:c14n48 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:source_span .
+_:c14n49 a owl:Restriction ;
+	owl:maxCardinality 1 ;
+	owl:onProperty sop:id .
 _:c14n5 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:source_span .
 _:c14n50 a owl:Restriction ;
-	owl:maxCardinality 1 ;
-	owl:onProperty sop:id .
-_:c14n51 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:cites_code .
-_:c14n52 a owl:Restriction ;
+_:c14n51 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:text .
-_:c14n53 a owl:Restriction ;
+_:c14n52 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:counted_from .
-_:c14n54 a rdfs:Datatype ;
-	owl:intersectionOf _:c14n90 .
-_:c14n55 a owl:Restriction ;
+_:c14n53 a rdfs:Datatype ;
+	owl:intersectionOf _:c14n89 .
+_:c14n54 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:source_span .
-_:c14n56 a owl:Restriction ;
+_:c14n55 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:max_days .
-_:c14n57 a owl:Restriction ;
+_:c14n56 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:uses_column .
-_:c14n58 a owl:Restriction ;
+_:c14n57 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:title .
-_:c14n59 a owl:Restriction ;
+_:c14n58 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:logic_hash .
+_:c14n59 a owl:Restriction ;
+	owl:minCardinality 1 ;
+	owl:onProperty sop:label .
 _:c14n6 a owl:Restriction ;
 	owl:allValuesFrom xsd:integer ;
 	owl:onProperty sop:order .
 _:c14n60 a owl:Restriction ;
-	owl:minCardinality 1 ;
-	owl:onProperty sop:label .
-_:c14n61 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:mentions .
-_:c14n62 a owl:Restriction ;
+_:c14n61 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:language .
-_:c14n63 a owl:Restriction ;
+_:c14n62 a owl:Restriction ;
 	owl:allValuesFrom sop:CarcCode ;
 	owl:onProperty sop:cites_code .
-_:c14n64 a owl:Restriction ;
+_:c14n63 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:counted_from .
-_:c14n65 a owl:Restriction ;
+_:c14n64 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:cites_code .
-_:c14n66 rdf:first sop:CarcCode\#29 ;
+_:c14n65 rdf:first sop:CarcCode\#29 ;
 	rdf:rest _:c14n27 .
-_:c14n67 a owl:Restriction ;
+_:c14n66 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:performed_by .
-_:c14n68 a owl:Restriction ;
+_:c14n67 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:source_span .
-_:c14n69 a owl:Restriction ;
+_:c14n68 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:order .
+_:c14n69 a owl:Restriction ;
+	owl:maxCardinality 1 ;
+	owl:onProperty sop:version .
 _:c14n7 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:title .
-_:c14n70 a owl:Restriction ;
-	owl:maxCardinality 1 ;
-	owl:onProperty sop:version .
-_:c14n71 rdf:first _:c14n30 ;
+_:c14n70 rdf:first _:c14n30 ;
 	rdf:rest rdf:nil .
-_:c14n72 a owl:Restriction ;
+_:c14n71 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:title .
-_:c14n73 a owl:Restriction ;
+_:c14n72 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:effective_from .
-_:c14n74 a owl:Restriction ;
+_:c14n73 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:source_span .
-_:c14n75 a owl:Restriction ;
+_:c14n74 a owl:Restriction ;
 	owl:allValuesFrom sop:Role ;
 	owl:onProperty sop:performed_by .
-_:c14n76 rdf:first _:c14n33 ;
+_:c14n75 rdf:first _:c14n33 ;
 	rdf:rest rdf:nil .
-_:c14n77 a owl:Restriction ;
+_:c14n76 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:id .
-_:c14n78 a owl:Restriction ;
+_:c14n77 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:language .
-_:c14n79 a owl:Restriction ;
+_:c14n78 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:language .
+_:c14n79 a owl:Restriction ;
+	owl:minCardinality 1 ;
+	owl:onProperty sop:source_span .
 _:c14n8 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:id .
@@ -404,61 +398,61 @@ _:c14n80 a owl:Restriction ;
 	owl:onProperty sop:source_span .
 _:c14n81 a owl:Restriction ;
 	owl:minCardinality 1 ;
-	owl:onProperty sop:source_span .
-_:c14n82 a owl:Restriction ;
-	owl:minCardinality 1 ;
 	owl:onProperty sop:id .
-_:c14n83 a owl:Restriction ;
+_:c14n82 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:label .
-_:c14n84 a owl:Restriction ;
+_:c14n83 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:id .
-_:c14n85 a owl:Restriction ;
+_:c14n84 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:id .
-_:c14n86 a owl:Restriction ;
+_:c14n85 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:requires_auth .
-_:c14n87 a owl:Restriction ;
+_:c14n86 a owl:Restriction ;
 	owl:allValuesFrom sop:Term ;
 	owl:onProperty sop:mentions .
-_:c14n88 a owl:Restriction ;
+_:c14n87 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:order .
-_:c14n89 a owl:Restriction ;
+_:c14n88 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:mentions_sop .
+_:c14n89 rdf:first xsd:integer ;
+	rdf:rest _:c14n70 .
 _:c14n9 a owl:Restriction ;
 	owl:allValuesFrom xsd:date ;
 	owl:onProperty sop:effective_from .
-_:c14n90 rdf:first xsd:integer ;
-	rdf:rest _:c14n71 .
-_:c14n91 a owl:Restriction ;
+_:c14n90 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:effective_from .
-_:c14n92 a owl:Restriction ;
+_:c14n91 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:logic_hash .
-_:c14n93 a owl:Restriction ;
+_:c14n92 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:label .
-_:c14n94 a owl:Restriction ;
+_:c14n93 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:performed_by .
-_:c14n95 a owl:Restriction ;
+_:c14n94 a owl:Restriction ;
 	owl:allValuesFrom xsd:string ;
 	owl:onProperty sop:source_span .
-_:c14n96 a owl:Restriction ;
+_:c14n95 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:calls .
-_:c14n97 a owl:Restriction ;
+_:c14n96 a owl:Restriction ;
 	owl:minCardinality 0 ;
 	owl:onProperty sop:has_step .
-_:c14n98 a owl:Restriction ;
+_:c14n97 a owl:Restriction ;
 	owl:maxCardinality 1 ;
 	owl:onProperty sop:id .
-_:c14n99 a owl:Restriction ;
+_:c14n98 a owl:Restriction ;
 	owl:minCardinality 1 ;
 	owl:onProperty sop:id .
+_:c14n99 a owl:Restriction ;
+	owl:allValuesFrom _:c14n53 ;
+	owl:onProperty sop:max_days .
 

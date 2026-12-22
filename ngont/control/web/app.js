@@ -33,6 +33,7 @@ const act = (fn) => async (e) => {
 const can = (p) => me.can.includes(p);
 const when = (s) => (s ? new Date(s).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
 const label = (s) => String(s).replaceAll("_", " ");
+const byline = (by) => { const m = /^(token|widget):\d+:(.+)$/.exec(by); return !m ? (by === "system" ? "the nightly run" : by) : m[1] === "token" ? `${m[2]} (a program)` : `${m[2]} (through the chat widget)`; };
 const tag = (s) => h("span", { cls: "tag " + s }, label(s));
 const head = (title, text, ...right) => h("div", { cls: "head" }, h("div", {}, h("h1", {}, title), text && h("p", {}, text)), h("div", { cls: "row" }, right));
 const tile = (title, ...kids) => h("section", {}, title && h("h2", {}, title), kids);
@@ -59,8 +60,8 @@ const details = (f, was = {}) => { const rows = [...new Set([...Object.keys(f), 
 const signed = (by, at) => by ? `Approved by ${by}${at ? ", " + new Date(at).toLocaleDateString([], { dateStyle: "medium" }) : ""}` : "";
 // The source beside the rule: the reviewer compares two texts, so they sit next to each other.
 const paper = (f) => { const m = /^(\S+) v(\S+)/.exec(f.source); return h("div", { cls: "paper" }, h("header", {}, m ? `${m[1]} version ${m[2]}` : "Source", h("span", {}, f.evidence.heading)), h("p", { tabIndex: 0 }, f.evidence.before, h("mark", {}, f.evidence.quote), f.evidence.after)); };
-const cards = (rows) => h("ul", { cls: "queue" }, rows.map((c) => h("li", {}, h("a", { href: "#reviews/" + c.id }, h("div", {}, h("b", {}, c.title), h("span", {}, c.risk === "high" ? "Can alter how claims are decided" : "Does not alter how claims are decided")), h("span", { cls: "by" }, `${c.created_by}, ${when(c.at)}`), h("span", { cls: "go" }, c.waits_for_you ? "Review" : "Open")))));
-const changes = (rows, empty) => table(["Change", "Risk", "Status", "By", "Created"], rows.map((c) => [h("a", { href: "#reviews/" + c.id }, c.title), tag(c.risk), tag(c.status), c.created_by, when(c.at)]), empty);
+const cards = (rows) => h("ul", { cls: "queue" }, rows.map((c) => h("li", {}, h("a", { href: "#reviews/" + c.id }, h("div", {}, h("b", {}, c.title), h("span", {}, c.risk === "high" ? "Can alter how claims are decided" : "Does not alter how claims are decided")), h("span", { cls: "by" }, `${byline(c.created_by)}, ${when(c.at)}`), h("span", { cls: "go" }, c.waits_for_you ? "Review" : "Open")))));
+const changes = (rows, empty) => table(["Change", "Risk", "Status", "By", "Created"], rows.map((c) => [h("a", { href: "#reviews/" + c.id }, c.title), tag(c.risk), tag(c.status), byline(c.created_by), when(c.at)]), empty);
 
 const pages = {
   async overview() {
@@ -106,15 +107,16 @@ const pages = {
       return box;
     };
     const lines = [...c.diff.removed.map((x) => h("div", { cls: "r" }, "− " + x)), ...c.diff.added.map((x) => h("div", { cls: "a" }, "+ " + x))];
-    return [head(c.title, [h("b", {}, effect[0].toUpperCase() + effect.slice(1)), c.reason ? ` Reason: ${c.reason}` : "", h("br"), `Submitted by ${c.created_by}, ${when(c.at)}`], open ? null : tag(c.status)),
+    return [head(c.title, [h("b", {}, effect[0].toUpperCase() + effect.slice(1)), c.reason ? ` Reason: ${c.reason}` : "", h("br"), `Submitted by ${byline(c.created_by)}, ${when(c.at)}`], open ? null : tag(c.status)),
       h("div", { cls: "stack" }, c.error ? tile("It did not go live", h("p", { cls: "err" }, c.error)) : null,
+        c.payload.unread?.length ? tile("Not read, so check it yourself", h("ul", {}, c.payload.unread.map((x) => h("li", {}, x)))) : null,
         c.removed_rules.length ? tile(gone === 1 ? "This live rule would disappear" : `These ${gone} live rules would disappear`, h("ul", {}, c.removed_rules.map((f) => h("li", { cls: "fact solo gone" }, h("div", {}, h("p", { cls: "txt" }, f.text || f.id), h("p", { cls: "muted" }, f.source)))))) : null,
         items.length ? h("section", {}, h("div", {}, fresh.map(fact)), same.length ? h("details", { open: !fresh.length }, h("summary", {}, `${same.length} ${same.length === 1 ? "rule stays" : "rules stay"} the same`), same.map(fact)) : null, save) : null,
         (c.payload.skipped_sql?.length || c.payload.too_big?.length || c.payload.parse_errors) ? tile("Code that could not be read", h("p", {}, [...c.payload.skipped_sql, ...c.payload.too_big].join(", ") || `${c.payload.parse_errors} parse errors`)) : null,
         lines.length ? tile(null, h("details", {}, h("summary", {}, `Technical difference, ${lines.length} lines`), h("div", { cls: "diff" }, lines))) : null,
         c.reviews.length ? tile("Decisions so far", table(["Who", "Decision", "When", "Comment"], c.reviews.map((r) => [r.reviewer, r.verdict === "approve" ? "Approved" + (r.mode === "single" ? ", single-person mode" : "") + (r.counts ? "" : ", but the content changed since") : "Rejected", when(r.at), r.comment]), "")) : null,
-        ["failed", "publishing"].includes(c.status) && can("approve") ? btn("Try to publish again", async () => { await api(`/changes/${id}/publish`, "POST"); toast("Live now."); show(); }) : null),
-      open ? h("section", { cls: "decide", "aria-label": "Decision" }, h("div", {}, h("b", {}, `${c.approvals} of ${c.needed} ${c.needed === 1 ? "approval" : "approvals"}`), h("span", {}, !c.may_approve && can("approve") ? "You made this change, so someone else must approve it." : c.mode === "single" ? "Single-person mode: your approval is enough and stays marked." : c.risk === "high" ? "It can alter how claims are decided, so two people must approve." : "One approval is enough.")),
+        ["failed", "publishing"].includes(c.status) && can("approve") ? [btn("Try to publish again", async () => { await api(`/changes/${id}/publish`, "POST"); toast("Live now."); show(); }), c.status === "failed" ? btn("Close without publishing", async () => { const why = prompt("Why is it closed?"); if (!why) return; await api(`/changes/${id}/decide`, "POST", { verdict: "reject", content_sha: c.content_sha, comment: why }); toast("Closed."); show(); }, "ghost") : null] : null),
+      open ? h("section", { cls: "decide", "aria-label": "Decision" }, h("div", {}, h("b", {}, `${c.approvals} of ${c.needed} ${c.needed === 1 ? "approval" : "approvals"}`), h("span", {}, !c.may_approve && can("approve") ? "You made this change, so someone else must approve it." : c.mode === "single" ? "Single-person mode: your approval is enough and stays marked." : c.risk === "high" ? "It can alter how claims are decided, so two people must approve." : c.needed === 2 ? "Its author is not proven here, so two people must approve." : "One approval is enough.")),
         c.may_approve ? [comment, h("div", { cls: "row" }, btn("Reject", decide("reject"), "bad"), btn("Approve", decide("approve")))] : null) : null];
   },
   async rules() {
@@ -171,18 +173,18 @@ const pages = {
       field("secret", "Name of the secret that holds the login", { placeholder: "ngont-src-…", required: kind === "database" }), h("label", { cls: "check" }, h("input", { type: "checkbox", name: "nightly" }), "Read every night")],
       async (v) => { const { name, secret, nightly, ...config } = v; if (config.pages) config.pages = config.pages.split(",").map((x) => x.trim()); await api("/connectors", "POST", { kind, name, secret, nightly: !!nightly, config }); toast("Added."); show(); }, "Add");
     const res = (j) => j.error ? h("span", { cls: "err" }, j.error) : j.result.change ? h("a", { href: "#reviews/" + j.result.change }, "Review what it found") : j.status === "done" ? Object.entries(j.result).filter(([, v]) => typeof v !== "object").map(([k, v]) => `${label(k)}: ${v}`).join(", ") || h("a", { href: "#reviews" }, "See reviews") : "";
-    if (jobs.some((j) => ["queued", "running"].includes(j.status))) setTimeout(() => location.hash.slice(1) === "sources" && !$("dialog") && !$("input[type=file]")?.value && show(), 4000);
+    if (jobs.some((j) => ["queued", "running"].includes(j.status) && !j.stuck)) setTimeout(() => location.hash.slice(1) === "sources" && !$("dialog") && !$("input[type=file]")?.value && show(), 4000);
     return [head("Add a source", "Claude reads it and lists the rules it finds. They wait for review before they go live."), h("div", { cls: "stack" }, can("submit") ? up : null,
       tile("Connected systems", table(["Name", "Kind", "Nightly", ""], cons.map((c) => [c.name, label(c.kind), c.nightly ? "yes" : "no", h("div", { cls: "row" }, can("submit") ? btn("Read now", async () => { await api(`/connectors/${c.id}/run`, "POST"); toast("Reading started."); show(); }, "small") : null,
         c.kind === "database" && can("submit") ? btn("Match terms to columns", async () => { await api("/columns/" + c.config.engine, "POST"); toast("Matching started."); show(); }, "ghost small") : null,
         can("manage") ? btn("Remove", async () => { if (confirm(`Remove ${c.name}?`)) { await api("/connectors/" + c.id, "DELETE"); show(); } }, "ghost small") : null)]), "No wiki, repository or database is connected."),
         can("manage") ? h("div", { cls: "row" }, btn("Add wiki", () => add("confluence"), "ghost"), btn("Add code", () => add("git"), "ghost"), btn("Add database", () => add("database"), "ghost")) : null),
-      jobs.length ? tile("Recent reading", table(["Source", "Status", "Result", "Started", ""], jobs.map((j) => [j.title, tag(j.status), res(j), when(j.at), j.status === "failed" && can("submit") ? btn("Run again", async () => { await api(`/jobs/${j.id}/retry`, "POST"); show(); }, "ghost small") : null]), "")) : null)];
+      jobs.length ? tile("Recent reading", table(["Source", "Status", "Result", "Started", ""], jobs.map((j) => [j.title, tag(j.stuck ? "stopped" : j.status), res(j), when(j.at), (j.status === "failed" || j.stuck) && can("submit") ? btn("Run again", async () => { await api(`/jobs/${j.id}/retry`, "POST"); show(); }, "ghost small") : null]), "")) : null)];
   },
   async chat() { return [head("Ask about a rule", "The same chat your staff see. It answers from live rules only."), h("iframe", { cls: "chat", src: "/widget", title: "Rules chat" })]; },
   async tickets() {
     const rows = await api("/tickets");
-    return [head(rows.some((t) => t.status === "open") ? [`${rows.filter((t) => t.status === "open").length} open `, h("mark", {}, "to look at")] : "No open tickets", "Chat answers that staff flagged, and database changes that touch live rules."), h("div", { cls: "stack" }, rows.length ? rows.map((t) => tile(null, h("div", { cls: "row" }, tag(t.status), h("h2", {}, t.title)), h("p", { cls: "muted" }, `${t.created_by}, ${when(t.at)}`),
+    return [head(rows.some((t) => t.status === "open") ? [`${rows.filter((t) => t.status === "open").length} open `, h("mark", {}, "to look at")] : "No open tickets", "Chat answers that staff flagged, and database changes that touch live rules."), h("div", { cls: "stack" }, rows.length ? rows.map((t) => tile(null, h("div", { cls: "row" }, tag(t.status), h("h2", {}, t.title)), h("p", { cls: "muted" }, `${byline(t.created_by)}, ${when(t.at)}`),
       t.kind === "chat" ? [h("p", {}, h("b", {}, "Question: "), t.detail.question), h("p", {}, h("b", {}, "Answer: "), t.detail.answer), h("p", {}, h("b", {}, "Comment: "), t.detail.comment)]
         : table(["Column", "Change", "Rules", "Code"], t.detail.changes.map((c) => [c.column, c.change, c.steps.join("; "), c.code.join("; ")]), ""),
       t.status === "open" && (can("submit") || can("approve")) ? btn("Close", () => dialog("Close ticket", field("resolution", "What was done", { required: true, minlength: 3 }, "textarea"), async (v) => { await api(`/tickets/${t.id}/resolve`, "POST", v); show(); }, "Close ticket"), "ghost small") : t.resolution ? h("p", {}, `${t.resolved_by}: ${t.resolution}`) : null)) : null)];

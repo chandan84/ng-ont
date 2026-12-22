@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev,agents,control,gcp]"
-      - run: pytest -q tests/test_control.py
+      - run: pytest -q tests/test_control.py tests/test_review_findings.py
         env: { PG_TEST_URL: "postgresql+psycopg://postgres:test@localhost:5432/postgres" }
 
   eval:

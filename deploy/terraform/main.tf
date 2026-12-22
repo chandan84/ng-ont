@@ -213,9 +213,9 @@ resource "google_cloud_tasks_queue" "jobs" {
     max_dispatches_per_second = 1
   }
   retry_config {
-    max_attempts = 4
-    min_backoff  = "30s"
-    max_backoff  = "1800s"
+    max_attempts = 8 # together more than 31 minutes: only then does the app take over a job whose server died
+    min_backoff  = "60s"
+    max_backoff  = "600s"
   }
 }
 

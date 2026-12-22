@@ -11,6 +11,8 @@ import re
 import subprocess
 import tempfile
 import threading
+import uuid
+import zipfile
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -20,11 +22,13 @@ from sqlalchemy import select
 from ngont import align, code_tree, cst, drift, extract, graph, parse, release, tables
 from ngont.config import settings
 from ngont.control import governance as gov
-from ngont.control import privacy
+from ngont.control import privacy, rules
 from ngont.control.db import TENANT, Change, Connector, Job, Ticket, aware, now, session
 from ngont.store import shared
 
 log = logging.getLogger("ngont")
+
+
 class PatientData(gov.Refused):
     pass
 
@@ -71,41 +75,124 @@ def html_to_markdown(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "".join(p.out)).strip()
 
 
-def to_markdown(name: str, data: bytes) -> str:
-    kind = Path(name).suffix.lower()
-    if kind == ".pdf":
-        if settings.docling_serve_url:
-            shared().put(f"inbox/{hashlib.sha256(data).hexdigest()}.pdf", data)
-            return parse.convert_to_markdown(f"store:inbox/{hashlib.sha256(data).hexdigest()}.pdf")
-        from pypdf import PdfReader
+def _xml_text(root, para: str, run: str) -> list[str]:
+    """The text of every paragraph in an Office XML part, wherever it stands: text boxes, groups, form fields, tracked insertions."""
+    return [t for p in root.iter() if isinstance(p.tag, str) and p.tag.endswith("}" + para)
+            and (t := "".join(x.text or "" for x in p.iter() if isinstance(x.tag, str) and x.tag.endswith("}" + run))).strip()]
 
-        pages = [(i, (p.extract_text() or "").strip()) for i, p in enumerate(PdfReader(io.BytesIO(data)).pages, 1)]
-        blank = [i for i, t in pages if len(t) < 20]
-        if len(blank) > len(pages) / 2:
-            raise gov.Refused("This PDF is a scan with no text in it. Run text recognition first, or upload the Word file.", 422)
-        return "\n\n".join(f"# Page {i}\n{t}" for i, t in pages if t)
-    if kind == ".docx":
-        import docx
-        from docx.table import Table
 
-        out = []
-        for block in docx.Document(io.BytesIO(data)).iter_inner_content():
-            if isinstance(block, Table):
-                out += [" | ".join(c.text.strip() for c in r.cells) for r in block.rows]
-            else:
-                level = re.match(r"Heading (\d)", block.style.name or "") if block.style else None
-                out.append(("#" * int(level[1]) + " " if level else "") + block.text)
-        return "\n".join(out)
-    if kind == ".pptx":
-        from pptx import Presentation
+def _missed(have: str, texts: list[str]) -> list[str]:
+    """Paragraphs that the normal reader did not return."""
+    flat, out = re.sub(r"\s+", "", have), []
+    for t in texts:
+        if (bare := re.sub(r"\s+", "", t)) not in flat:
+            out.append(t.strip())
+            flat += "\0" + bare
+    return out
 
-        return "\n\n".join(f"# Slide {i}\n" + "\n".join(s.text_frame.text for s in slide.shapes if s.has_text_frame)
-                           for i, slide in enumerate(Presentation(io.BytesIO(data)).slides, 1))
-    if kind == ".xlsx":
-        from openpyxl import load_workbook
 
-        return "\n\n".join(f"# Sheet {ws.title}\n" + "\n".join(" | ".join("" if v is None else str(v) for v in row)
-                           for row in ws.iter_rows(values_only=True)) for ws in load_workbook(io.BytesIO(data), read_only=True, data_only=True))
+def _pictures(package) -> int:
+    return sum(str(p.content_type).startswith("image/") for p in package.iter_parts())
+
+
+def _pdf(data: bytes, notes: list[str]) -> str:
+    if settings.docling_serve_url:
+        key = f"inbox/{uuid.uuid4().hex}.pdf"
+        shared().put(key, data)
+        try:
+            return parse.convert_to_markdown(f"store:{key}")
+        finally:
+            shared().delete(key)                            # a refused file must not stay behind
+    from pypdf import PdfReader
+
+    pdf = PdfReader(io.BytesIO(data))
+    pages = [(i, (p.extract_text() or "").strip()) for i, p in enumerate(pdf.pages, 1)]
+    blank = [i for i, t in pages if len(t) < 20]
+    if len(blank) > len(pages) / 2:
+        raise gov.Refused("This PDF is a scan with no text in it. Run text recognition first, or upload the Word file.", 422)
+    if blank:
+        notes.append(f"{'Page' if len(blank) == 1 else 'Pages'} {', '.join(map(str, blank))}: almost no text, perhaps a picture")
+    form = [f"{k}: {v['/V']}" for k, v in (pdf.get_fields() or {}).items() if v.get("/V") not in (None, "", "/Off")]
+    return "\n\n".join([f"# Page {i}\n{t}" for i, t in pages if t] + (["# Form fields\n" + "\n".join(form)] if form else []))
+
+
+def _docx(data: bytes, notes: list[str]) -> str:
+    import docx
+    from docx.oxml import parse_xml
+    from docx.table import Table
+
+    def rows(table) -> list[str]:
+        return [x for r in table.rows for x in (" | ".join(c.text.strip() for c in r.cells), *(y for c in r.cells for t in c.tables for y in rows(t)))]
+
+    d, out = docx.Document(io.BytesIO(data)), []
+    for block in d.iter_inner_content():
+        if isinstance(block, Table):
+            out += rows(block)
+        else:
+            level = re.match(r"Heading (\d)", block.style.name or "") if block.style else None
+            out.append(("#" * int(level[1]) + " " if level else "") + block.text)
+    rest = _xml_text(d.element.body, "p", "t")
+    for part in d.part.package.iter_parts():
+        if re.search(r"/(header|footer|footnotes|endnotes|comments)\d*\.xml$", str(part.partname)):
+            rest += _xml_text(parse_xml(part.blob), "p", "t")
+    if more := _missed("\n".join(out), rest):
+        out += ["# Headers, notes and text boxes", *more]
+    if n := _pictures(d.part.package):
+        notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
+    return "\n".join(out)
+
+
+def _pptx(data: bytes, notes: list[str]) -> str:
+    from pptx import Presentation
+    from pptx.oxml import parse_xml
+
+    def walk(shapes):
+        for s in shapes:
+            if hasattr(s, "shapes"):
+                yield from walk(s.shapes)
+            elif getattr(s, "has_table", False) and s.has_table:
+                yield from (" | ".join(c.text.strip() for c in r.cells) for r in s.table.rows)
+            elif s.has_text_frame:
+                yield s.text_frame.text
+
+    deck, out = Presentation(io.BytesIO(data)), []
+    for i, slide in enumerate(deck.slides, 1):
+        text = "\n".join(walk(slide.shapes))
+        rest = _xml_text(slide.element, "p", "t")
+        if slide.has_notes_slide:
+            rest += _xml_text(slide.notes_slide.element, "p", "t")
+        for rel in slide.part.rels.values():
+            if not rel.is_external and re.search(r"/(diagrams/data|charts/chart|comments/)[^/]*\.xml$", str(rel.target_part.partname)):
+                rest += _xml_text(parse_xml(rel.target_part.blob), "p", "t")
+        out.append("\n".join([f"# Slide {i}", text, *_missed(text, rest)]))
+    if n := _pictures(deck.part.package):
+        notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
+    return "\n\n".join(out)
+
+
+def _xlsx(data: bytes, notes: list[str]) -> str:
+    from docx.oxml import parse_xml
+    from openpyxl import load_workbook
+
+    out = [f"# Sheet {ws.title}\n" + "\n".join(" | ".join("" if v is None else str(v) for v in row) for row in ws.iter_rows(values_only=True))
+           for ws in load_workbook(io.BytesIO(data), read_only=True, data_only=True).worksheets]
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        names = z.namelist()
+        side = [t for n in names if re.match(r"xl/(comments|threadedComments|drawings)/?[^/]*\.xml$", n)
+                for tag in ("comment", "threadedComment", "p") for t in _xml_text(parse_xml(z.read(n)), tag, "text" if tag == "threadedComment" else "t")]
+        if n := sum(x.startswith("xl/media/") for x in names):
+            notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
+    if more := _missed("", side):
+        out.append("# Comments and text boxes\n" + "\n".join(more))
+    return "\n\n".join(out)
+
+
+def to_markdown(name: str, data: bytes, notes: list[str] | None = None) -> str:
+    """notes: gets one line for each part that could not be read, for the reviewer to see."""
+    kind, notes = Path(name).suffix.lower(), notes if notes is not None else []
+    reader = {".pdf": _pdf, ".docx": _docx, ".pptx": _pptx, ".xlsx": _xlsx}.get(kind)
+    if reader:
+        return reader(data, notes)
     text = data.decode("utf-8", "replace")
     return html_to_markdown(text) if kind == ".html" else text
 
@@ -142,30 +229,34 @@ def _template(name: str, data: bytes) -> str | None:
     return None
 
 
-def ingest(name: str, data: bytes, doc_id: str, version: str, by: str, origin: str) -> dict:
+def ingest(name: str, data: bytes, doc_id: str, version: str, by: str, origin: str, via: str = "") -> dict:
     if not (NAME.match(doc_id) and NAME.match(version)):
         raise gov.Refused("Use letters, digits, dots and dashes for the document ID and version.", 422)
     sha = hashlib.sha256(data).hexdigest()
     key = f"documents/{doc_id}/v{version}/{sha[:12]}{Path(name).suffix.lower()}"
-    text = to_markdown(name, data)
+    unread: list[str] = []
+    text = to_markdown(name, data, unread)
     found = privacy.scan(text)
     if found:
         raise PatientData(f"This document seems to hold patient or personal data ({', '.join(found)}). Remove it and upload again.", 422)
     shared().put(key, data)
     template = _template(name.lower(), data)
     if template:
-        parts = []
         facts, model, prompt = tables.read(f"store:{key}", template, doc_id, version), "none (template)", template
+        parts = [{"heading": f["section"], "text": f["row"]} for f in facts]
     else:
         if not gov.get_settings()["ingest_enabled"]:
             raise gov.Refused("Reading documents with Claude is switched off.", 403)
         parts = sections(text)
         facts, model, prompt = extract.facts(parts, doc_id, version), settings.extract_model, extract.load_prompt()["version"]
-    shared().put(f"texts/{doc_id}/v{version}.json", json.dumps(parts, ensure_ascii=False).encode())
-    change = gov.submit(kind="document", doc_id=doc_id, version=version, title=f"{doc_id} version {version}", by=by,
+    saved = json.dumps(parts, ensure_ascii=False).encode()
+    text_sha = hashlib.sha256(saved).hexdigest()
+    shared().put(rules.text_key(doc_id, version, text_sha), saved)
+    prov = graph.provenance_quads(doc_id, version, source=origin or f"store:{key}", sha256=sha, model=model, prompt=prompt)
+    prov.append(graph.Quad(graph.graph_iri(doc_id, version), graph.ng("textSha"), graph.Literal(text_sha), graph.NamedNode(settings.registry)))
+    change = gov.submit(kind="document", doc_id=doc_id, version=version, title=f"{doc_id} version {version}", by=by, via=via,
                         quads=graph.facts_to_quads(facts, doc_id, version),
-                        prov=graph.provenance_quads(doc_id, version, source=origin or f"store:{key}", sha256=sha, model=model, prompt=prompt),
-                        payload={"file": name, "sha256": sha, "store": key, "model": model, "prompt": prompt})
+                        prov=prov, payload={"file": name, "sha256": sha, "text_sha": text_sha, "store": key, "model": model, "prompt": prompt, "unread": unread})
     return {"change": change, "facts": len(facts)}
 
 
@@ -219,25 +310,39 @@ def check_connector(kind: str, config: dict, secret_name: str) -> dict:
     raise gov.Refused("unknown connector", 422)
 
 
-def sync_confluence(c: Connector, by: str) -> dict:
+def _page(c: Connector, page_id: str, by: str) -> dict:
     import requests
 
-    done = []
+    r = requests.get(f"{c.config['url']}/wiki/api/v2/pages/{page_id}", params={"body-format": "view"},
+                     auth=(c.config["user"], secret(c.secret)), timeout=30, allow_redirects=False)
+    if r.status_code != 200:
+        raise gov.Refused(f"Confluence answered {r.status_code}.", 502)
+    page = r.json()
+    doc, ver = f"WIKI-{page_id}", str(page["version"]["number"])
+    with session() as s:
+        if s.scalar(select(Change.id).where(Change.tenant == TENANT, Change.doc_id == doc, Change.version == ver).limit(1)):
+            return {"version": ver, "skipped": "already read"}
+    body = f"<h1>{page['title']}</h1>\n{page['body']['view']['value']}".encode()
+    try:
+        return {"version": ver, **ingest(f"{doc}.html", body, doc, ver, by, f"{c.config['url']}/wiki/pages/{page_id}", via="wiki")}
+    except gov.NoRules:
+        if gov.live_graph(release.load()[0], doc):          # it had rules before, so a person must look
+            raise gov.Refused("This page has live rules, but its new version has none. Retire it, or correct the page.", 422)
+        return {"version": ver, "skipped": "no rules on this page"}
+
+
+def sync_confluence(c: Connector, by: str) -> dict:
+    """One bad page never stops the others."""
+    done, failed = [], []
     for page_id in c.config["pages"]:
-        r = requests.get(f"{c.config['url']}/wiki/api/v2/pages/{page_id}", params={"body-format": "view"},
-                         auth=(c.config["user"], secret(c.secret)), timeout=30, allow_redirects=False)
-        if r.status_code != 200:
-            raise gov.Refused(f"Confluence answered {r.status_code} for page {page_id}.", 502)
-        page = r.json()
-        doc, ver = f"WIKI-{page_id}", str(page["version"]["number"])
-        with session() as s:
-            if s.scalar(select(Change.id).where(Change.tenant == TENANT, Change.doc_id == doc, Change.version == ver).limit(1)):
-                done.append({"page": page_id, "version": ver, "skipped": "already read"})
-                continue
-        body = f"<h1>{page['title']}</h1>\n{page['body']['view']['value']}".encode()
-        done.append({"page": page_id, "version": ver,
-                     **ingest(f"{doc}.html", body, doc, ver, by, f"{c.config['url']}/wiki/pages/{page_id}")})
-    return {"pages": done}
+        try:
+            done.append({"page": page_id, **_page(c, page_id, by)})
+        except gov.Refused as e:
+            failed.append(f"Page {page_id}: {e}")
+        except Exception as e:
+            log.exception("wiki page %s", page_id)
+            failed.append(f"Page {page_id}: {type(e).__name__}. The server log has the details.")
+    return {"pages": done, **({"failed": failed} if failed else {})}
 
 
 def sync_git(c: Connector, by: str) -> dict:
@@ -314,29 +419,33 @@ def sync_database(c: Connector, by: str) -> dict:
     except Exception as e:                                  # the driver's message can contain the password
         raise gov.Refused(f"Could not read the database ({type(e).__name__}). Check the network path, the login and the schema.", 502)
     day = now().date().isoformat()
-    old = [k for k in shared().keys(f"snapshots/{engine}/") if k < f"snapshots/{engine}/{day}.txt"]
+    home = f"sources/{c.id}/"                              # two databases of one kind must not overwrite each other
+    old = [k for k in shared().keys(home + "snapshots/") if k < f"{home}snapshots/{day}.txt"]
     try:
         found = drift.changes(shared().get(old[-1])[0].decode() if old else None, text)
     except ValueError:
         raise gov.Refused("No columns found. Check the schema name and the login's rights.", 422)
-    shared().put(f"snapshots/{engine}/{day}.txt", text.encode())
-    shared().put(f"columns/{engine}.tsv", drift.column_list(engine, text).encode())
+    shared().put(f"{home}snapshots/{day}.txt", text.encode())
+    shared().put(f"{home}columns.tsv", drift.column_list(engine, text).encode())
     touched = [x for x in drift.impact(release.load()[0], engine, found) if x["steps"] or x["code"]]
     if touched:
         with session() as s:
-            s.add(Ticket(kind="drift", title=f"{len(touched)} database changes touch live rules or code ({engine})",
-                         detail={"engine": engine, "changes": touched}, created_by=by))
+            s.add(Ticket(kind="drift", title=f"{len(touched)} database changes touch live rules or code ({c.name})",
+                         detail={"source": c.name, "engine": engine, "changes": touched}, created_by=by))
     return {"columns": len(drift.columns(text)), "changed": len(found), "touches_rules": len(touched)}
 
 
 def match_columns(engine: str, by: str) -> dict:
-    hit = shared().get(f"columns/{engine}.tsv")
-    if not hit:
+    with session() as s:
+        cons = [c.id for c in s.scalars(select(Connector).where(Connector.tenant == TENANT, Connector.kind == "database")) if c.config["engine"] == engine]
+    lists = [hit[0].decode() for k in (f"columns/{engine}.tsv", *(f"sources/{i}/columns.tsv" for i in cons)) if (hit := shared().get(k))]
+    if not lists:
         raise gov.Refused(f"Scan a {engine} database first.", 404)
     triples = release.current_triples(release.load()[0])
     terms = {t.subject for t in triples if t.predicate == graph.RDF_TYPE and t.object == graph.sop("Term")}
-    labels = [t.object.value for t in triples if t.subject in terms and t.predicate == graph.sop("label")]
-    rows = align.align_terms(labels, {r["iri"]: r["label"] for r in align.rows_of(hit[0].decode())})
+    by_term = {t.subject: t.object.value for t in triples if t.subject in terms and t.predicate == graph.sop("label")}     # one spelling is enough
+    labels = sorted(by_term.values())
+    rows = align.align_terms(labels, {r["iri"]: r["label"] for text in lists for r in align.rows_of(text)})
     rows = [{**r, "object_id": "db:" + r["object_id"].split("/db/", 1)[-1]} for r in rows]
     return {"terms": len(labels), "proposed": len(rows),
             "change": gov.submit_links("claims.sssom.tsv", rows, by, f"{len(rows)} terms matched to {engine} columns")}
@@ -377,7 +486,24 @@ def enqueue(kind: str, title: str, payload: dict, by: str) -> int:
     return j.id
 
 
+def stuck(j: Job) -> bool:
+    """Its server died, or its start was lost. A run ends after 30 minutes at the latest."""
+    return (j.status == "running" and aware(j.started_at) < now() - timedelta(minutes=31)) or (
+        j.status == "queued" and aware(j.at) < now() - timedelta(minutes=31))
+
+
 def dispatch(job_id: int) -> None:
+    try:
+        _dispatch(job_id)
+    except Exception as e:
+        log.exception("job %s could not start", job_id)
+        with session() as s:
+            j = s.get(Job, job_id)
+            j.status, j.error, j.finished_at = "failed", f"It could not start ({type(e).__name__}). Run it again.", now()
+            gov.audit(s, "system", "job.failed", f"job:{job_id}", error=j.error)
+
+
+def _dispatch(job_id: int) -> None:
     queue = os.environ.get("TASKS_QUEUE")
     if not queue:                                           # one machine: run it right here
         threading.Thread(target=run_job, args=(job_id,), daemon=True).start()
@@ -392,15 +518,18 @@ def dispatch(job_id: int) -> None:
                                           oidc_token=tasks_v2.OidcToken(service_account_email=os.environ["INVOKER_SA"], audience=base))))
 
 
-def run_job(job_id: int) -> None:
+def run_job(job_id: int) -> bool:
+    """False: another server seems to be running it, so ask again later. That way a job whose server died is picked up."""
     with session() as s:
         j = s.scalar(select(Job).where(Job.tenant == TENANT, Job.id == job_id).with_for_update())
-        dead = j and j.status == "running" and aware(j.started_at) < now() - timedelta(minutes=31)
-        if not j or not (j.status == "queued" or dead):
-            return                                          # Cloud Tasks may deliver a job twice
+        if not j or j.status in ("done", "failed"):
+            return True                                     # Cloud Tasks may deliver a job twice
+        if j.status == "running" and not stuck(j):
+            return False
         j.status, j.started_at, j.error = "running", now(), ""
     try:
-        result, error = KINDS[j.kind](j.payload, j.created_by), ""
+        result = KINDS[j.kind](j.payload, j.created_by)
+        error = " ".join(result.pop("failed", []))
     except gov.Refused as e:
         result, error = {}, str(e)
     except Exception as e:
@@ -410,3 +539,4 @@ def run_job(job_id: int) -> None:
         j = s.get(Job, job_id)
         j.status, j.result, j.error, j.finished_at = "failed" if error else "done", json.loads(json.dumps(result, default=str)), error, now()
         gov.audit(s, "system", f"job.{j.status}", f"job:{job_id}", error=error[:300])
+    return True

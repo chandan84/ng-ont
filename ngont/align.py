@@ -7,7 +7,12 @@ one LLM judgement per term through the aggregator. Both produce the same SSSOM r
 import csv
 import io
 import json
+import logging
 from pathlib import Path
+
+from ngont.claude import NoAnswer
+
+log = logging.getLogger("ngont")
 
 SSSOM_HEADER = """# curie_map:
 #   sop: https://payer.example/sop/
@@ -45,11 +50,20 @@ def shortlist(term: str, columns: dict[str, str], k: int = 8) -> list[tuple[str,
 
 
 def judge(term: str, candidates: list[tuple[str, str, float]]) -> dict:
+    from ngont import claude
+    from ngont.config import settings
     from ngont.llm import ask
 
     options = "\n".join(f"- {iri}: {label}" for iri, label, _ in candidates)
+    question = f"SOP term: {term}\nCandidate columns:\n{options}\n"
+    if settings.link_model.startswith("claude-"):          # the schema allows only the listed columns
+        S = {"type": "string"}
+        return claude.structured(question + "Which column holds this term? Use null and none when no column fits.", claude.obj(
+            column={"anyOf": [{**S, "enum": [iri for iri, _, _ in candidates]}, {"type": "null"}]},
+            predicate={**S, "enum": ["exactMatch", "closeMatch", "none"]}, confidence={"type": "number"}),
+            model=settings.link_model, purpose="align", max_tokens=4000)
     reply = ask(
-        f"SOP term: {term}\nCandidate columns:\n{options}\n"
+        question +
         'Answer as JSON: {"column": "<iri or null>", "predicate": "exactMatch|closeMatch|none", "confidence": 0.0}',
         json_mode=True,
     )
@@ -58,13 +72,19 @@ def judge(term: str, candidates: list[tuple[str, str, float]]) -> dict:
 
 def align_terms(terms: list[str], columns: dict[str, str], use_llm: bool = True, min_conf: float = 0.7) -> list[dict]:
     rows = []
-    for term in sorted(set(terms)):
+    for term in sorted({" ".join(t.lower().split()): t for t in sorted(terms)}.values()):      # one spelling of each term
         cands = shortlist(term, columns)
         if not cands:
             continue
         if use_llm:
-            m = judge(term, cands)
-            if m.get("predicate") not in ("exactMatch", "closeMatch") or m.get("confidence", 0) < min_conf:
+            try:
+                m = judge(term, cands)
+                fits = (m["predicate"] in ("exactMatch", "closeMatch") and float(m["confidence"]) >= min_conf
+                        and m["column"] in {iri for iri, _, _ in cands})
+            except (ValueError, KeyError, TypeError, NoAnswer) as e:      # one unusable reply must not lose the other terms
+                log.warning("no usable answer for the term %r: %s", term, type(e).__name__)
+                continue
+            if not fits:
                 continue
             obj, pred, conf, how = m["column"], m["predicate"], m["confidence"], "semapv:LexicalMatching"
         else:

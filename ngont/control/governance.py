@@ -2,6 +2,7 @@
 
 risk high = the change can alter a claim decision (authorization, denial code, filing limit, procedure code).
 mode standard: high needs two approvers, low needs one, and nobody approves their own change.
+               A change from the widget, an API token or a wiki page always needs two, because its author is not proven here.
 mode single:   one approver, who may be the author. Every such approval is marked for good.
 """
 import csv
@@ -10,6 +11,7 @@ import io
 import json
 import logging
 import os
+import re
 from datetime import datetime, timedelta
 
 from pyoxigraph import Literal, NamedNode, Quad, RdfFormat, parse, serialize
@@ -18,7 +20,8 @@ from sqlalchemy import func, select, update
 from ngont import code_links, graph, relink, release, validate
 from ngont.align import COLUMNS, SSSOM_HEADER, rows_of, to_tsv
 from ngont.config import settings
-from ngont.control.db import TENANT, Audit, Change, Review, Setting, Usage, lock, now, session
+from ngont.control import privacy
+from ngont.control.db import TENANT, ApiToken, Audit, Change, Review, Setting, Usage, lock, now, session
 from ngont.graph import NGONT, RDF_TYPE, graph_iri, sop
 from ngont.store import Conflict, mapping, shared
 
@@ -38,6 +41,17 @@ class Refused(Exception):
     def __init__(self, message: str, status: int = 409):
         super().__init__(message)
         self.status = status
+
+
+class NoRules(Refused):
+    pass
+
+
+def no_patient_data(*texts: str) -> None:
+    """Every text a person types passes here before it is stored. The audit log cannot be cleaned later."""
+    found = {x for t in texts for x in privacy.scan(t) + privacy.scan(t.replace("_", " "))}
+    if found:
+        raise Refused(f"This seems to hold patient details ({', '.join(sorted(found))}). Remove them first. Nothing was saved.", 422)
 
 
 # ---- audit ---------------------------------------------------------------------------------------------
@@ -99,6 +113,7 @@ def put_setting(who: str, k: str, v, reason: str) -> None:
           else type(v) in (int, float) and 0 <= v <= 1_000_000)
     if not ok:
         raise Refused(f"that value does not fit {k}", 422)
+    no_patient_data(reason)
     with session() as s:
         row = s.scalar(select(Setting).where(Setting.tenant == TENANT, Setting.key == k))
         old = row.value["v"] if row else DEFAULTS[k]
@@ -178,32 +193,58 @@ def risk_of(c: Change, diff: dict) -> str:
         return "high"
     if c.kind in ("links", "code"):
         return "low"
+    if any(sop("text").value in line for line in diff["removed"]):
+        return "high"                                       # a live step or limit disappears or is reworded, and its procedure codes go with it
     return "high" if any(p in line for line in diff["added"] + diff["removed"] for p in DECIDES) else "low"
 
 
+def origin(by: str) -> tuple[str, str]:
+    """(how it came in, the person behind it). See Who.actor for the names."""
+    if m := re.match(r"token:(\d+):", by):
+        with session() as s:
+            t = s.get(ApiToken, int(m[1]))
+        return "token", t.created_by if t else ""
+    if m := re.match(r"widget:\d+:(.+)", by):
+        return "widget", m[1]
+    return "", by
+
+
+def authors(c: Change) -> set[str]:
+    return {c.created_by, c.payload.get("owner") or c.created_by}
+
+
+def needed_for(c: Change, mode: str) -> int:
+    return 1 if mode == "single" else 2 if c.risk == "high" or c.payload.get("via") else 1
+
+
 def submit(*, kind: str, doc_id: str, title: str, by: str, version: str = "", quads=None, prov=None, reason: str = "",
-           payload: dict | None = None) -> int:
+           payload: dict | None = None, via: str = "") -> int:
+    no_patient_data(title, reason)
+    how, owner = origin(by)
+    payload = {**(payload or {}), **({"via": how or via, "owner": owner} if how or via else {})}
     store, _ = release.load()
     live = live_graph(store, doc_id)
     if quads is not None:
         if not quads:
-            raise Refused("No rules were found in this source.", 422)
+            raise NoRules("No rules were found in this source.", 422)
         ok, report = validate.check_quads(quads)
         if not ok:
             raise Refused("The draft does not fit the schema:\n" + report, 422)
-    c = Change(kind=kind, doc_id=doc_id, version=version, title=title, reason=reason, payload=payload or {}, rejected={}, created_by=by,
+    c = Change(kind=kind, doc_id=doc_id, version=version, title=title, reason=reason, payload=payload, rejected={}, created_by=by,
                base=live.value if live else "", draft=serialize([*quads, *(prov or [])], format=RdfFormat.TRIG).decode() if quads else "")
     if kind == "retire" and not live:
         raise Refused(f"{doc_id} is not live", 404)
     c.risk = risk_of(c, difference(c, store))
     with session() as s:
-        for old in s.scalars(select(Change).where(Change.tenant == TENANT, Change.doc_id == doc_id, Change.kind == kind,
-                                                  Change.status == "in_review")) if kind in ("document", "code") else ():    # a small suggestion never pushes out a pending document
+        for old in s.scalars(select(Change).where(Change.tenant == TENANT, Change.doc_id == doc_id, Change.kind == kind, Change.status.in_(("in_review", "failed")))):
+            if not (kind in ("document", "code") or (old.status == "failed" and kind != "links" and old.payload.get("fact") == c.payload.get("fact"))):
+                continue                                    # a small suggestion never pushes out a pending document, or a different suggestion
             old.status, old.closed_at = "replaced", now()
             audit(s, by, "change.replaced", f"change:{old.id}")
         s.add(c)
         s.flush()
-        audit(s, by, "change.submitted", f"change:{c.id}", kind=kind, doc=doc_id, version=version, risk=c.risk, content=content_sha(c))
+        audit(s, by, "change.submitted", f"change:{c.id}", kind=kind, doc=doc_id, version=version, risk=c.risk, content=content_sha(c),
+              **{k: c.payload[k] for k in ("via", "owner") if c.payload.get(k)})
     emit("change.submitted", change=c.id, title=title, risk=c.risk, by=by)
     return c.id
 
@@ -219,6 +260,7 @@ def _open(s, change_id: int, *states: str) -> Change:
 
 def select_facts(change_id: int, who: str, rejected: dict[str, str]) -> None:
     """Choose which facts to leave out. Earlier approvals no longer count, because the content changed."""
+    no_patient_data(*rejected.values())
     with session() as s:
         c = _open(s, change_id)
         subjects = {q.subject.value for q in quads_of(c.draft)[0]} if c.draft else {str(i) for i in range(len(c.payload.get("rows", [])))}
@@ -235,25 +277,24 @@ def standing(s, c: Change, mode: str) -> tuple[list[str], int]:
     """(approvers whose approval counts now, how many are needed)."""
     sha = content_sha(c)
     names = {r.reviewer for r in s.scalars(select(Review).where(Review.change_id == c.id, Review.verdict == "approve", Review.content_sha == sha))}
-    if mode == "single":
-        return sorted(names), 1
-    return sorted(names - {c.created_by}), 2 if c.risk == "high" else 1
+    return sorted(names if mode == "single" else names - authors(c)), needed_for(c, mode)
 
 
 def decide(change_id: int, who: str, verdict: str, seen_sha: str, comment: str = "") -> dict:
+    no_patient_data(comment)
     mode = get_settings()["approval_mode"]
     with session() as s:
-        c = _open(s, change_id)
+        c = _open(s, change_id, "in_review", *(["failed"] if verdict == "reject" else []))      # a change that cannot go live can be closed
         if seen_sha != content_sha(c):
             raise Refused("This change was edited after you opened it. Reload and review it again.")
-        if verdict == "approve" and mode == "standard" and who == c.created_by:
+        if verdict == "approve" and mode == "standard" and who in authors(c):
             raise Refused("You made this change, so someone else must approve it.", 403)
         if verdict == "reject" and not comment.strip():
             raise Refused("Say why you reject this change.", 422)
         c.risk = risk_of(c, difference(c))
         s.add(Review(change_id=c.id, reviewer=who, verdict=verdict, content_sha=seen_sha, mode=mode, comment=comment))
         s.flush()
-        own = who == c.created_by
+        own = who in authors(c)
         audit(s, who, f"change.{'approved' if verdict == 'approve' else 'rejected'}", f"change:{c.id}", mode=mode, own_change=own,
               risk=c.risk, content=seen_sha, comment=comment)
         if verdict == "reject":
@@ -273,7 +314,8 @@ def publish(change_id: int) -> dict:
     """Safe to repeat: the same version replaces itself, and link rows are keyed."""
     with session() as s:
         c = _open(s, change_id, "publishing", "failed")
-        reviews = [r for r in s.scalars(select(Review).where(Review.change_id == c.id, Review.verdict == "approve")) if r.content_sha == content_sha(c)]
+        sha = content_sha(c)
+        reviews = [r for r in s.scalars(select(Review).where(Review.change_id == c.id, Review.verdict == "approve")) if r.content_sha == sha]
     if not reviews:
         raise Refused("Nobody approved this content.", 403)
     names = sorted({r.reviewer for r in reviews})
@@ -282,23 +324,26 @@ def publish(change_id: int) -> dict:
 
     def change(store):
         live = live_graph(store, c.doc_id)
-        if c.kind != "links" and (live.value if live else "") not in (c.base, graph_iri(c.doc_id, c.version).value):
+        done = _published_by(store, live, sha) or (c.kind == "retire" and not live and _status(store, c.base) == "retired")
+        if c.kind != "links" and (live.value if live else "") != c.base and not done:
             raise Refused("Another version went live after this change was made. Submit it again.")
         if c.kind == "retire":
             if live:
                 release.retire(store, c.doc_id, by, when)
         elif c.kind != "links":
             data, prov = quads_of(c.draft)
+            prov = [*prov, Quad(graph_iri(c.doc_id, c.version), NamedNode(NGONT + "contentSha"), Literal(sha), NamedNode(settings.registry))]
             release.publish(store, c.doc_id, c.version, data, prov, approved={q.subject.value for q in kept(c)}, approved_by=by, when=when)
             if c.kind == "restore":
                 release.withdraw(store, c.doc_id, c.payload["restores"], c.version)
         return {"links_to_review": relink.apply(store)}
 
     try:
-        if c.kind == "links":
+        if c.kind == "links":                               # try the rows on a copy first: a bad row in the shared file would stop every later release
+            relink.apply(release.load()[0], {c.payload["file"]: _with_new_rows(c, by)})
             _merge_links(c, by)
         result = release.update(change)
-    except (Refused, release.OutOfDate, relink.Invalid, Conflict) as e:
+    except (Refused, release.OutOfDate, ValueError, Conflict) as e:
         with session() as s:
             row = s.get(Change, change_id)
             row.status, row.error = "failed", str(e)
@@ -318,18 +363,32 @@ def publish(change_id: int) -> dict:
     return {"status": "published", **result}
 
 
+def _status(store, g: str) -> str:
+    return next((q.object.value for q in store.quads_for_pattern(NamedNode(g), release.STATUS, None, NamedNode(settings.registry))), "") if g else ""
+
+
+def _published_by(store, live: NamedNode | None, sha: str) -> bool:
+    """Is the live version exactly this change? Two corrections can carry the same version number, so the number proves nothing."""
+    return bool(live) and any(store.quads_for_pattern(live, NamedNode(NGONT + "contentSha"), Literal(sha), NamedNode(settings.registry)))
+
+
 # ---- links ---------------------------------------------------------------------------------------------
+def _with_new_rows(c: Change, by: str) -> list[dict]:
+    file = c.payload["file"]
+    cols, keys, _ = FILES[file]
+    of = lambda r: tuple(str(r[k]) for k in keys)
+    rows = {of(r): r for r in rows_of(mapping(file))}
+    rows.update({of(r): {**r, "reviewer_label": by} for i, r in enumerate(c.payload["rows"]) if str(i) not in c.rejected})
+    return [{k: str(r.get(k, "")) for k in cols} for r in rows.values()]
+
+
 def _merge_links(c: Change, by: str) -> None:
     file = c.payload["file"]
-    cols, keys, header = FILES[file]
-    of = lambda r: tuple(str(r[k]) for k in keys)
-    new = [{**r, "reviewer_label": by} for i, r in enumerate(c.payload["rows"]) if str(i) not in c.rejected]
+    cols, _, header = FILES[file]
     for _ in range(8):
         hit = shared().get(f"mappings/{file}")
-        rows = {of(r): r for r in rows_of(mapping(file))}
-        rows.update({of(r): r for r in new})
         try:
-            shared().put(f"mappings/{file}", to_tsv([{k: r.get(k, "") for k in cols} for r in rows.values()], cols, header).encode(), hit[1] if hit else None)
+            shared().put(f"mappings/{file}", to_tsv(_with_new_rows(c, by), cols, header).encode(), hit[1] if hit else None)
             return
         except Conflict:
             continue
@@ -346,8 +405,16 @@ def submit_links(file: str, rows: list[dict], by: str, title: str) -> int | None
             for i, r in enumerate(c.payload["rows"]):
                 if c.status == "in_review" or (by == "system" and (c.status == "rejected" or str(i) in c.rejected)):
                     seen.add(of(r))
-    rows = [r for r in rows if of(r) not in seen]
+    rows = [r for r in rows if of(r) not in seen and _usable(r)]
     return submit(kind="links", doc_id=file, title=title, by=by, payload={"file": file, "rows": rows}) if rows else None
+
+
+def _usable(r: dict) -> bool:
+    try:
+        return all(release.expand(r[k]) for k in ("subject_id", "predicate_id", "object_id") if k in r)
+    except ValueError:
+        log.warning("left out a link with a malformed name")
+        return False
 
 
 def propose_code_links() -> int | None:
@@ -358,6 +425,16 @@ def propose_code_links() -> int | None:
 # ---- amendments ----------------------------------------------------------------------------------------
 FIELD_WORDS = {"text": "wording", "requires_auth": "prior authorization", "cites_code": "denial codes", "max_days": "filing limit", "effective_from": "start date"}
 EDITABLE = {"Step": {"text", "requires_auth", "cites_code"}, "FilingLimit": {"text", "max_days", "effective_from"}}
+
+
+def _next_version(store, doc_id: str) -> str | None:
+    """N.1 after the highest version ever published. None when versions have no order, as with code."""
+    known = [release._order(q.object.value) for d in store.quads_for_pattern(None, NamedNode(NGONT + "docId"), Literal(doc_id), None)
+             for q in store.quads_for_pattern(d.subject, NamedNode(NGONT + "version"), None, None)]
+    if not known or not all(known):
+        return None
+    top = max(known)
+    return f"{top[0]}.{(top[1] if len(top) > 1 else 0) + 1}"
 
 
 def amend(fact: str, edits: dict, by: str, reason: str) -> int:
@@ -373,10 +450,10 @@ def amend(fact: str, edits: dict, by: str, reason: str) -> int:
     edits = {k: v for k, v in edits.items() if v is not None}
     if not edits or set(edits) - EDITABLE.get(cls, set()):
         raise Refused(f"These fields cannot be changed on a {cls}.", 422)
-    major, _, minor = ver.partition(".")
-    if not major.isdigit():
+    no_patient_data(json.dumps(edits, default=str, ensure_ascii=False))
+    new = _next_version(store, doc)
+    if not new:
         raise Refused("Only documents with numbered versions can be amended.", 422)
-    new = f"{major}.{int(minor or 0) + 1}"
     to = graph_iri(doc, new)
     subject = graph.fact_iri(doc, "step", edits["text"]) if cls == "Step" and "text" in edits else node
     xsd = lambda v, t: Literal(v, datatype=NamedNode(graph.XSD + t))
@@ -400,14 +477,11 @@ def restore(doc_id: str, version: str, by: str, reason: str) -> int:
     store, _ = release.load()
     old, live = graph_iri(doc_id, version), live_graph(store, doc_id)
     quads = list(store.quads_for_pattern(None, None, None, old))
-    known = [release._order(q.object.value) for d in store.quads_for_pattern(None, NamedNode(NGONT + "docId"), Literal(doc_id), None)
-             for q in store.quads_for_pattern(d.subject, NamedNode(NGONT + "version"), None, None)]
     if not quads or old == live:
         raise Refused("Only an earlier published version can be brought back.", 404)
-    if not all(known):
+    new = _next_version(store, doc_id)
+    if not new:
         raise Refused("Only documents with numbered versions can be brought back. For code, sync the repository again.", 422)
-    top = max(known)
-    new = f"{top[0]}.{(top[1] if len(top) > 1 else 0) + 1}"
     prov = graph.provenance_quads(doc_id, new, source=f"{doc_id} v{version}, brought back", model="none (person)", prompt="none",
                                   sha256=hashlib.sha256("\n".join(sorted(map(str, quads))).encode()).hexdigest())
     return submit(kind="restore", doc_id=doc_id, version=new, title=f"Bring back {doc_id} version {version}", by=by, reason=reason,

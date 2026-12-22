@@ -7,6 +7,7 @@ import csv
 import sys
 
 from agents.mcp_server import QUERIES, sparql
+from agents.timely_filing import in_force
 
 AUTH = """
 PREFIX sop:  <https://payer.example/sop/>
@@ -18,11 +19,11 @@ SELECT ?step ?text ?code ?procedure ?column ?source WHERE {
   OPTIONAL { ?step sop:mentions ?term . ?term skos:exactMatch ?column }
 } ORDER BY ?step ?procedure"""
 FIELDS = {"auth": ["step", "text", "code", "procedure", "column", "source"],
-          "filing": ["lob", "max_days", "counted_from", "carc", "effective_from", "source", "approved_by", "approved_at"]}
+          "filing": ["lob", "max_days", "counted_from", "carc", "effective_from", "source", "approved_by", "approved_at", "ends"]}
 
 
 def filing_rows() -> list[dict]:
-    """All versions, because an old claim is judged by the limit in force on its date of service."""
+    """Past versions too, because an old claim is judged by the limit in force on its date of service. `ends` is the first day it no longer counts."""
     from pyoxigraph import RdfFormat, Store
 
     from ngont.release import file_or_sample
@@ -30,7 +31,9 @@ def filing_rows() -> list[dict]:
     store = Store()
     store.load(file_or_sample("ontology.trig"), format=RdfFormat.TRIG)
     res = store.query((QUERIES / "filing_limits.rq").read_text())
-    return [{v.value: s[v].value for v in res.variables} for s in res]
+    limits = [{v.value: s[v].value for v in res.variables} for s in res]
+    seen = store.query((QUERIES / "history.rq").read_text())
+    return in_force(limits, [{v.value: s[v].value if s[v] else "" for v in seen.variables} for s in seen])
 
 
 def main(kind: str = "auth") -> None:

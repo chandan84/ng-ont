@@ -42,7 +42,10 @@ def _view(rid: str | None) -> dict:
                 "columns": sorted(c.split("/db/")[-1] for c in p.get("uses_column", [])), "language": one("language"),
                 "mentions": sorted(x.removeprefix(settings.sop) for x in p.get("mentions", [])), "procedures": [],
                 **{k: one(k) for k in ("lob", "max_days", "counted_from", "effective_from") if k in p}}
-    live = {f["id"]: f for f in facts.values() if f["status"] == "current"}
+    live: dict[str, dict] = {}
+    for f in sorted(facts.values(), key=lambda f: (f["doc"], f["version"])):       # several documents can name one term: show the first
+        if f["status"] == "current":
+            live.setdefault(f["id"], f)
     for t in release.current_triples(store):
         s, p, o = t.subject.value.removeprefix(settings.sop), t.predicate.value.rsplit("/", 1)[-1], t.object.value
         if s in live and p == "applies_to":
@@ -51,7 +54,7 @@ def _view(rid: str | None) -> dict:
             live[s]["columns"].append(o.split("/db/")[-1])
         elif s in live and p == "implements":
             live[s].setdefault("implements", []).append(o.removeprefix(settings.sop))
-    return {"release": rid or "", "live": live, "all": list(facts.values()),
+    return {"release": rid or "", "live": live, "texts": {(m["docId"], m["version"]): m.get("textSha", "") for m in meta.values() if "docId" in m}, "all": list(facts.values()),
             "history": sorted(history, key=lambda h: (h["doc"], h["approved_at"]), reverse=True)}
 
 
@@ -78,10 +81,11 @@ def for_code(code: str, system: str = "cpt") -> list[dict]:
 
 
 def filing(lob: str, service: date, received: date) -> dict:
-    """The limit in force on the date of service. Old approved versions count, retired and rejected ones do not."""
-    from agents.timely_filing import check
+    """The limit in force on the date of service. Old approved versions count until a later one
+    drops the limit. Limits of a retired document do not count."""
+    from agents.timely_filing import check, in_force
 
-    limits = [f for f in view()["all"] if f["type"] == "FilingLimit" and f["status"] in ("current", "superseded")]
+    limits = in_force([f for f in view()["all"] if f["type"] == "FilingLimit"], view()["history"])
     rows = [{**f, "carc": (f["codes"] or [""])[0]} for f in limits]
     out = check(rows, lob, service, received)
     used = next((r for r in rows if r["source"] == out.get("source") and r["max_days"] == str(out.get("limit"))), None)
@@ -105,14 +109,20 @@ def gaps() -> list[dict]:
     return sorted(out, key=lambda r: ({"code without policy": 0, "policy without code": 1, "linked": 2}[r["status"]], r["code"]))
 
 
-def evidence(source: str) -> dict | None:
-    """The section a rule came from, with the exact words marked."""
+def text_key(doc: str, version: str, sha: str) -> str:
+    """Named by its content, so a later upload can never replace the text an approved rule came from."""
+    return f"texts/{doc}/v{version}/{sha}.json"
+
+
+def evidence(source: str, draft: tuple[str, str, str] | None = None) -> dict | None:
+    """The section a rule came from, with the exact words marked. draft: (doc, version, text hash) of a change under review."""
     import json
 
     m = SPAN.search(source)
     if not m:
         return None
     doc, ver, head, a, b = m[1], m[2], m[3], int(m[4]), int(m[5])
-    hit = shared().get(f"texts/{doc}/v{ver}.json")
+    sha = draft[2] if draft and draft[:2] == (doc, ver) else view()["texts"].get((doc, ver))
+    hit = shared().get(text_key(doc, ver, sha)) if sha else None
     part = next((s for s in json.loads(hit[0]) if s["heading"] == head), None) if hit else None
     return {"heading": head, "before": part["text"][max(0, a - 600):a], "quote": part["text"][a:b], "after": part["text"][b:b + 600]} if part else None

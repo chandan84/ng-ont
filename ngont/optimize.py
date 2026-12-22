@@ -62,7 +62,9 @@ def load_examples(gold_dir: str):
 def main(gold_dir: str, budget: str) -> None:
     import dspy
 
-    lm = lambda model: dspy.LM(model, api_base=settings.agg_url, api_key=settings.agg_key)
+    # claude-* goes straight to Anthropic with ANTHROPIC_API_KEY, as everywhere else. Other names use the aggregator.
+    lm = lambda model: (dspy.LM("anthropic/" + model) if model.startswith("claude-")
+                        else dspy.LM(model, api_base=settings.agg_url, api_key=settings.agg_key))
     dspy.configure(lm=lm(settings.extract_model))
     prompt = json.loads(settings.prompt_file.read_text())
 
