@@ -236,7 +236,7 @@ def submit(*, kind: str, doc_id: str, title: str, by: str, version: str = "", qu
         raise Refused(f"{doc_id} is not live", 404)
     c.risk = risk_of(c, difference(c, store))
     with session() as s:
-        for old in s.scalars(select(Change).where(Change.tenant == TENANT, Change.doc_id == doc_id, Change.kind == kind, Change.status.in_(("in_review", "failed")))):
+        for old in s.scalars(select(Change).where(Change.tenant == TENANT, Change.doc_id == doc_id, Change.kind == kind, Change.status.in_(("in_review", "failed"))).with_for_update()):
             if not (kind in ("document", "code") or (old.status == "failed" and kind != "links" and old.payload.get("fact") == c.payload.get("fact"))):
                 continue                                    # a small suggestion never pushes out a pending document, or a different suggestion
             old.status, old.closed_at = "replaced", now()
@@ -316,8 +316,9 @@ def publish(change_id: int) -> dict:
         c = _open(s, change_id, "publishing", "failed")
         sha = content_sha(c)
         reviews = [r for r in s.scalars(select(Review).where(Review.change_id == c.id, Review.verdict == "approve")) if r.content_sha == sha]
-    if not reviews:
-        raise Refused("Nobody approved this content.", 403)
+        if not reviews:
+            raise Refused("Nobody approved this content.", 403)
+        c.status = "publishing"                             # from here on nobody can close or replace it
     names = sorted({r.reviewer for r in reviews})
     alone = any(r.mode == "single" for r in reviews)
     by, when = ", ".join(names) + (" (single-person mode)" if alone else ""), now()
@@ -327,9 +328,10 @@ def publish(change_id: int) -> dict:
         done = _published_by(store, live, sha) or (c.kind == "retire" and not live and _status(store, c.base) == "retired")
         if c.kind != "links" and (live.value if live else "") != c.base and not done:
             raise Refused("Another version went live after this change was made. Submit it again.")
-        if c.kind == "retire":
-            if live:
-                release.retire(store, c.doc_id, by, when)
+        if done:
+            pass                                            # it went live before: keep the first approval date, because filing limits end on it
+        elif c.kind == "retire":
+            release.retire(store, c.doc_id, by, when)
         elif c.kind != "links":
             data, prov = quads_of(c.draft)
             prov = [*prov, Quad(graph_iri(c.doc_id, c.version), NamedNode(NGONT + "contentSha"), Literal(sha), NamedNode(settings.registry))]
@@ -338,12 +340,15 @@ def publish(change_id: int) -> dict:
                 release.withdraw(store, c.doc_id, c.payload["restores"], c.version)
         return {"links_to_review": relink.apply(store)}
 
+    before = None
     try:
         if c.kind == "links":                               # try the rows on a copy first: a bad row in the shared file would stop every later release
             relink.apply(release.load()[0], {c.payload["file"]: _with_new_rows(c, by)})
-            _merge_links(c, by)
+            before = _merge_links(c, by)
         result = release.update(change)
     except (Refused, release.OutOfDate, ValueError, Conflict) as e:
+        if before:
+            _take_back_links(c, by, before)                 # or they would go live with the next release, even if this change is closed
         with session() as s:
             row = s.get(Change, change_id)
             row.status, row.error = "failed", str(e)
@@ -382,17 +387,38 @@ def _with_new_rows(c: Change, by: str) -> list[dict]:
     return [{k: str(r.get(k, "")) for k in cols} for r in rows.values()]
 
 
-def _merge_links(c: Change, by: str) -> None:
+def _merge_links(c: Change, by: str) -> dict[tuple, dict | None]:
+    """Returns what stood there before, for _take_back_links."""
     file = c.payload["file"]
-    cols, _, header = FILES[file]
+    cols, keys, header = FILES[file]
+    of = lambda r: tuple(str(r[k]) for k in keys)
     for _ in range(8):
         hit = shared().get(f"mappings/{file}")
+        old = {of(r): r for r in rows_of(mapping(file))}
         try:
             shared().put(f"mappings/{file}", to_tsv(_with_new_rows(c, by), cols, header).encode(), hit[1] if hit else None)
-            return
+            return {of(r): old.get(of(r)) for i, r in enumerate(c.payload["rows"]) if str(i) not in c.rejected}
         except Conflict:
             continue
     raise Conflict(file)
+
+
+def _take_back_links(c: Change, by: str, before: dict[tuple, dict | None]) -> None:
+    file = c.payload["file"]
+    cols, keys, header = FILES[file]
+    for _ in range(8):
+        hit = shared().get(f"mappings/{file}")
+        rows = {tuple(r[k] for k in keys): r for r in rows_of(mapping(file))}
+        for k, old in before.items():
+            if k in rows and rows[k]["reviewer_label"] == by:       # nobody has approved it again since
+                rows.pop(k)
+                if old:
+                    rows[k] = old
+        try:
+            return shared().put(f"mappings/{file}", to_tsv([{k: r.get(k, "") for k in cols} for r in rows.values()], cols, header).encode(), hit[1] if hit else None)
+        except Conflict:
+            continue
+    log.error("the links of change %s are still in %s", c.id, file)
 
 
 def submit_links(file: str, rows: list[dict], by: str, title: str) -> int | None:
@@ -450,7 +476,7 @@ def amend(fact: str, edits: dict, by: str, reason: str) -> int:
     edits = {k: v for k, v in edits.items() if v is not None}
     if not edits or set(edits) - EDITABLE.get(cls, set()):
         raise Refused(f"These fields cannot be changed on a {cls}.", 422)
-    no_patient_data(json.dumps(edits, default=str, ensure_ascii=False))
+    no_patient_data(*(str(x) for v in edits.values() for x in (v if isinstance(v, list) else [v])))
     new = _next_version(store, doc)
     if not new:
         raise Refused("Only documents with numbered versions can be amended.", 422)

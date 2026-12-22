@@ -354,7 +354,7 @@ def download(name: OneOf["ontology.ttl", "ontology.trig"], w: Who = Depends(need
 @app.post("/api/upload")
 def upload(file: UploadFile = File(), doc_id: str = Form(), version: str = Form(), w: Who = Depends(need("submit"))):
     name = Path(file.filename or "").name
-    gov.no_patient_data(name, doc_id)
+    gov.no_patient_data(name, doc_id, version)
     if not name.lower().endswith(sources.TYPES):
         raise HTTPException(422, "Use " + ", ".join(sources.TYPES))
     if not (sources.NAME.match(doc_id) and sources.NAME.match(version)):
@@ -384,7 +384,7 @@ def connectors(w: Who = Depends(need("read"))):
 
 @app.post("/api/connectors")
 def add_connector(b: NewConnector, w: Who = Depends(need("manage"))):
-    gov.no_patient_data(b.name)
+    gov.no_patient_data(b.name, *(str(x) for v in b.config.values() for x in (v if isinstance(v, list) else [v])))
     c = Connector(kind=b.kind, name=b.name, config=sources.check_connector(b.kind, b.config, b.secret), secret=b.secret, nightly=b.nightly)
     with session() as s:
         s.add(c)

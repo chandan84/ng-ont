@@ -151,6 +151,29 @@ def test_a_malformed_link_never_blocks_later_releases(as_, live, facts_v3, monke
     assert vote(as_("bob@x.co"), draft(facts_v3, "4")).json()["status"] == "published"
 
 
+def test_links_of_a_failed_change_are_taken_back(as_, live, facts_v3, monkeypatch):
+    before = mapping("service_codes.tsv")
+    cid = as_("ann@x.co").post("/api/procedures", json={"fact": STEP, "codes": ["70553"]}).json()["change"]
+    real = release.update
+    monkeypatch.setattr(release, "update", lambda c: (_ for _ in ()).throw(gov.Conflict("busy")))
+    assert both(as_, cid).status_code == 409
+    monkeypatch.setattr(release, "update", real)
+    assert "70553" not in mapping("service_codes.tsv") and before.count("72148") == mapping("service_codes.tsv").count("72148")
+    assert vote(as_("bob@x.co"), cid, "reject").json()["status"] == "rejected"
+    vote(as_("bob@x.co"), draft(facts_v3, "4"))
+    assert not rules.for_code("70553") and rules.for_code("72148")
+
+
+def test_a_change_cannot_be_closed_while_it_goes_live(as_, live, monkeypatch):
+    cid = as_("vic@x.co").post("/api/amend", json={"fact": STEP, "reason": "memo", "requires_auth": False}).json()["change"]
+    real = release.update
+    monkeypatch.setattr(release, "update", lambda c: (_ for _ in ()).throw(gov.Conflict("busy")))
+    both(as_, cid)
+    seen = []
+    monkeypatch.setattr(release, "update", lambda c: seen.append(vote(as_("cat@x.co"), cid, "reject").status_code) or real(c))
+    assert as_("bob@x.co").post(f"/api/changes/{cid}/publish").json()["status"] == "published" and seen == [409]
+
+
 def test_one_unusable_reply_does_not_lose_the_other_terms(monkeypatch):
     cols = {"https://x/db/pg/T.A": "T.A: auth number", "https://x/db/pg/T.B": "T.B: claim number"}
     good = {"column": "https://x/db/pg/T.B", "predicate": "exactMatch", "confidence": .9}
@@ -166,6 +189,17 @@ def test_one_unusable_reply_does_not_lose_the_other_terms(monkeypatch):
 # ---- filing limits
 def late(day, lob="commercial"):
     return rules.filing(lob, day, day + timedelta(days=100))
+
+
+def test_a_repeated_publish_keeps_the_first_approval_date(as_):
+    both(as_, draft(limit("1", 180), "1", "F"))
+    cid = draft(limit("2", 90), "2", "F")
+    both(as_, cid)
+    first = rules.view()["history"][0]["approved_at"]
+    with db.session() as s:
+        s.get(db.Change, cid).status = "publishing"
+    assert as_("bob@x.co").post(f"/api/changes/{cid}/publish").status_code == 200
+    assert rules.view()["history"][0]["approved_at"] == first
 
 
 def limit(version, days, lob="commercial"):
@@ -250,14 +284,16 @@ def test_no_text_field_stores_patient_data(as_, live, facts_v3):
     step = next(f["iri"] for f in bob.get(f"/api/changes/{cid}").json()["facts"])
     tries = [
         vic.post("/api/amend", json={"fact": STEP, "reason": BAD, "requires_auth": False}), vic.post("/api/amend", json={"fact": STEP, "reason": "memo", "text": BAD}),
+        vic.post("/api/amend", json={"fact": STEP, "reason": "memo", "text": "MRN\t0012345"}), vic.post("/api/amend", json={"fact": STEP, "reason": "memo", "text": "Member ID | Plan\nABC123456 | gold"}),
+        ann.post("/api/upload", files={"file": ("a.md", SOP)}, data={"doc_id": "D", "version": "123-45-6789"}),
+        eve.post("/api/connectors", json={"kind": "git", "name": "n", "config": {"url": "https://github.com/a/b", "branch": "MRN-0012345"}}),
         ann.post("/api/retire", json={"doc_id": "SOP-PA-003", "reason": BAD}), ann.post("/api/restore", json={"doc_id": "SOP-PA-003", "version": "3", "reason": BAD}),
         vote(bob, cid, "reject", comment=BAD), bob.post(f"/api/changes/{cid}/selection", json={"rejected": {step: BAD}}),
         bob.post(f"/api/tickets/{tid}/resolve", json={"resolution": BAD}), eve.put("/api/settings/chat_enabled", json={"value": True, "reason": BAD}),
         ann.post("/api/upload", files={"file": ("MRN_0012345.md", SOP)}, data={"doc_id": "D", "version": "1"}),
         eve.post("/api/connectors", json={"kind": "git", "name": BAD, "config": {"url": "https://github.com/a/b"}}),
         eve.post("/api/tokens", json={"name": BAD}), eve.post("/api/sites", json={"name": BAD, "origins": ["https://x.co"]})]
-    assert [r.status_code for r in tries[:3] + tries[4:]] == [422] * 11
-    assert tries[3].status_code in (404, 422)
+    assert {r.status_code for r in tries} <= {404, 422} and sum(r.status_code == 404 for r in tries) <= 1
     with db.session() as s:
         everything = json.dumps([[str(getattr(r, c.key)) for c in m.__table__.columns] for m in (db.Audit, db.Change, db.Review, db.Ticket, db.Job, db.Connector) for r in s.query(m)])
     assert "ABC123456" not in everything and "0012345" not in everything and not shared().keys("inbox/")
@@ -266,14 +302,16 @@ def test_no_text_field_stores_patient_data(as_, live, facts_v3):
 @pytest.mark.parametrize("text", [
     "Member ID | ABC123456", "DOB | 01/02/1960", "MRN | 0012345", "SSN: 123456789", "SSN 123 45 6789", "Date of birth: 1 January 1960", "born on 3rd March 1971",
     "| Name | Member ID |\n|---|---|\n| x | ABC123456 |", "member_id,dob,plan\nABC123456,1960-01-02,gold", "Name\tMRN\nx\t0012345", "a;SSN\nb;123456789",
-    "# Sheet 1\nPlan | Date of birth\ngold | 1960-01-02 00:00:00", "**Patient number:** 99887766", "DOB: 1/2/60"])
+    "# Sheet 1\nPlan | Date of birth\ngold | 1960-01-02 00:00:00", "**Patient number:** 99887766", "DOB: 1/2/60", "Patient DOB,x\n01/02/1960,1", "Plan | Member SSN\ngold | 123456789",
+    "Member ID Number | x\nABC123456 | y", "Date of Birth (DOB) | x\n01/02/1960 | y", "a,patient_mrn\nb,0012345", "MRN: 72148"])
 def test_patient_data_in_common_forms(text):
     assert privacy.scan(text)
 
 
 @pytest.mark.parametrize("text", [
     "Check the member ID, then CPT 72148.", "Enter the subscriber ID, 2026-11-30 at the latest.", "Field | Type\nMember ID | text\nPlan | number", "Member ID, plan, date\nmust match, always, 2026-01-01",
-    "Code | Meaning\n197 | No authorization", "Social Security number is required", "Limit applies from 1 February 2026", "Call 5551234567 for help"])
+    "Code | Meaning\n197 | No authorization", "Social Security number is required", "Limit applies from 1 February 2026", "Call 5551234567 for help",
+    "Enter the MRN, CPT-72148", "Member ID, HCPCS-J1885", "MRN | 10-digit number", "MRN | 72148"])
 def test_policy_text_is_not_mistaken_for_patient_data(text):
     assert not privacy.scan(text)
 
@@ -297,7 +335,7 @@ def test_every_part_of_an_office_file_is_read():
     f = io.BytesIO()
     d.save(f)
     text = sources.to_markdown("a.docx", f.getvalue())
-    assert all(x in text for x in ("Plain words", "HEADER-1", "FOOTER-1", "CONTROL-1", "INSERTED-1", "NESTED-1")) and text.count("Plain words") <= 2
+    assert all(x in text for x in ("Plain words", "HEADER-1", "FOOTER-1", "CONTROL-1", "INSERTED-1", "NESTED-1")) and text.count("Plain words") == 1
 
     p = Presentation()
     s = p.slides.add_slide(p.slide_layouts[6])
@@ -319,14 +357,38 @@ def test_every_part_of_an_office_file_is_read():
     assert "CELL-1" in text and "COMMENT-1" in text
 
 
+def test_wiki_tables_keep_their_rows():
+    page = "<table><tr><th><p>Name</p></th><th><p>Member ID</p></th></tr><tr><td><p>x</p></td><td><p>ABC123456</p><ul><li>y</li></ul></td></tr></table><p>After</p>"
+    text = sources.html_to_markdown(page)
+    assert privacy.scan(text.replace("y", "")) and "Name" in text.splitlines()[0] and "Member ID" in text.splitlines()[0] and text.splitlines()[-1] == "After"
+
+
+def test_word_hyphens_and_diagrams():
+    import docx
+    from docx.opc.constants import RELATIONSHIP_TYPE as RT
+    from docx.opc.packuri import PackURI
+    from docx.opc.part import Part
+    from docx.oxml import parse_xml
+
+    d = docx.Document()
+    w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    d.element.body.insert(0, parse_xml(f"<w:p {w}><w:pPr><w:tabs><w:tab/></w:tabs></w:pPr><w:r><w:t>Ask for pre</w:t><w:noBreakHyphen/><w:t>authorization</w:t></w:r></w:p>"))
+    x = b'<d:m xmlns:d="urn:d" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>DIAGRAM-1</a:t></a:r></a:p></d:m>'
+    d.part.relate_to(Part(PackURI("/word/diagrams/data1.xml"), "application/xml", x, d.part.package), RT.CHART)
+    f = io.BytesIO()
+    d.save(f)
+    text = sources.to_markdown("a.docx", f.getvalue())
+    assert text.startswith("Ask for pre-authorization\n") and "preauthorization" not in text and "DIAGRAM-1" in text
+
+
 def test_pages_without_text_are_reported(monkeypatch):
     import pypdf
 
     words = "Claims need prior authorization here."
-    monkeypatch.setattr(pypdf, "PdfReader", lambda f: NS(pages=[NS(extract_text=lambda t=t: t) for t in (words, "", words)], get_fields=lambda: {"mrn": {"/V": "0012345"}}))
+    monkeypatch.setattr(pypdf, "PdfReader", lambda f: NS(pages=[NS(extract_text=lambda t=t: t) for t in (words, "", words)], get_fields=lambda: {"mrn": {"/V": "0012345"}, "s": {"/FT": "/Sig", "/V": {"/Contents": b"SIGNED"}}}))
     notes = []
     text = sources.to_markdown("a.pdf", b"x", notes)
-    assert notes and "Page 2" in notes[0] and "0012345" in text and privacy.scan(text)
+    assert notes and "Page 2" in notes[0] and "0012345" in text and "SIGNED" not in text and privacy.scan(text)
 
 
 def test_a_refused_pdf_leaves_no_copy(as_, monkeypatch):
@@ -381,6 +443,14 @@ def test_a_wiki_page_needs_two_approvers(as_, monkeypatch):
     out = sources.sync_confluence(wiki(monkeypatch, {"104": (1, "<p>Send the form</p>")}), "system")
     d = as_("bob@x.co").get(f"/api/changes/{out['pages'][0]['change']}").json()
     assert d["risk"] == "low" and d["needed"] == 2                       # its author may be one of the approvers
+
+
+def test_a_wiki_page_that_was_emptied_is_reported_while_its_old_version_waits(as_, monkeypatch):
+    pages = {"104": (5, "<p>Send the form</p>")}
+    c = wiki(monkeypatch, pages)
+    sources.sync_confluence(c, "system")
+    pages["104"] = (6, "<p>Nothing here</p>")
+    assert "version 5 still waits" in sources.sync_confluence(c, "system")["failed"][0]
 
 
 def test_two_databases_of_one_kind_stay_apart(as_, monkeypatch, tmp_path):
@@ -443,6 +513,17 @@ def test_the_retries_of_the_queue_outlast_a_dead_job():
     assert sum(waits[:-1]) > 31 * 60
 
 
+def test_a_started_job_is_not_called_failed_when_only_the_answer_was_lost(as_, monkeypatch):
+    def lost(i):
+        with db.session() as s:
+            s.get(db.Job, i).status = "done"
+        raise OSError("timeout")
+    monkeypatch.setattr(sources, "_dispatch", lost)
+    ann = as_("ann@x.co")
+    jid = ann.post("/api/upload", files={"file": ("a.md", SOP)}, data={"doc_id": "D", "version": "1"}).json()["job"]
+    assert next(j for j in ann.get("/api/jobs").json() if j["id"] == jid)["status"] == "done"
+
+
 # ---- tools
 def test_the_checker_accepts_a_template_and_a_widget_change(as_, tmp_path, capsys):
     import pandas as pd
@@ -473,11 +554,13 @@ def test_the_checker_accepts_a_template_and_a_widget_change(as_, tmp_path, capsy
 
 def test_power_down_can_be_repeated_and_never_stops_half_way(tmp_path):
     fake = tmp_path / "gcloud"
-    fake.write_text('#!/usr/bin/env bash\necho "$*" >> "$LOG"\ncase "$*" in\n *"jobs describe"*) echo PAUSED ;;\n *"jobs pause"*) exit 1 ;;\n *"update ngont-app"*) exit "${APP:-0}" ;;\nesac\n')
+    fake.write_text('#!/usr/bin/env bash\necho "$*" >> "$LOG"\ncase "$*" in\n *"jobs describe"*) echo "${NOW:-PAUSED}" ;;\n *"jobs pause"*) exit 1 ;;\n *"update ngont-app"*) exit "${APP:-0}" ;;\nesac\n')
     fake.chmod(0o755)
     env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "LOG": str(tmp_path / "log")}
     go = lambda **kw: subprocess.run(["bash", str(ROOT / "deploy/power.sh"), "down", "p"], env={**env, **kw}, capture_output=True, text=True)
     assert go().returncode == 0
+    r = go(NOW="ENABLED")                                                # it runs, and pausing it fails
+    assert r.returncode == 1 and "nightly-job" in r.stderr and "database: NEVER" in r.stdout
     r = go(APP="1")
     assert r.returncode == 1 and "ngont-app" in r.stderr and "database: NEVER" in r.stdout and "ngont-fuseki: 0" in r.stdout
 

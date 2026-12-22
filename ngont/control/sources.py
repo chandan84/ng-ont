@@ -46,22 +46,28 @@ class _Html(html.parser.HTMLParser):
 
     def __init__(self):
         super().__init__()
-        self.out, self.skip = [], 0
+        self.out, self.skip, self.cell = [], 0, False
 
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style"):
             self.skip += 1
+        elif tag in ("td", "th"):
+            self.cell = True
+            self.out.append(" | ")
+        elif self.cell and tag not in ("tr", "table"):       # a table row stays on one line, whatever its cells hold
+            self.out.append(" ")
         elif re.fullmatch(r"h[1-6]", tag):
             self.out.append("\n\n" + "#" * int(tag[1]) + " ")
         elif tag in self.BLOCK:
+            self.cell = False
             self.out.append("\n")
-        elif tag in ("td", "th"):
-            self.out.append(" | ")
 
     def handle_endtag(self, tag):
         if tag in ("script", "style"):
             self.skip = max(0, self.skip - 1)
-        elif tag in self.BLOCK or re.fullmatch(r"h[1-6]", tag):
+        elif tag in ("td", "th"):
+            self.cell = False
+        elif not self.cell and (tag in self.BLOCK or re.fullmatch(r"h[1-6]", tag)):
             self.out.append("\n")
 
     def handle_data(self, data):
@@ -75,10 +81,23 @@ def html_to_markdown(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "".join(p.out)).strip()
 
 
-def _xml_text(root, para: str, run: str) -> list[str]:
-    """The text of every paragraph in an Office XML part, wherever it stands: text boxes, groups, form fields, tracked insertions."""
-    return [t for p in root.iter() if isinstance(p.tag, str) and p.tag.endswith("}" + para)
-            and (t := "".join(x.text or "" for x in p.iter() if isinstance(x.tag, str) and x.tag.endswith("}" + run))).strip()]
+LEAVE = {"txbxContent", "moveFrom", "del", "Fallback", "pPr"}          # nested boxes are paragraphs of their own; the rest is not visible text
+SIGNS = {"tab": "\t", "br": "\n", "cr": "\n", "noBreakHyphen": "-"}
+
+
+def _local(e) -> str:
+    return e.tag.rsplit("}", 1)[-1] if isinstance(e.tag, str) else ""
+
+
+def _para(p) -> str:
+    """All visible text of one paragraph, with tracked insertions and form fields, which the libraries leave out."""
+    return "".join((e.text or "") if _local(e) == "t" else SIGNS.get(_local(e), "") or _para(e) for e in p if _local(e) not in LEAVE)
+
+
+def _xml_text(root) -> list[str]:
+    """Every paragraph of an Office part, wherever it stands, and the names in a chart."""
+    texts = [_para(e) if _local(e) == "p" else " | ".join(v.text or "" for v in e.iter() if _local(v) == "v") for e in root.iter() if _local(e) in ("p", "strCache")]
+    return [t for t in texts if t.strip()]
 
 
 def _missed(have: str, texts: list[str]) -> list[str]:
@@ -112,7 +131,8 @@ def _pdf(data: bytes, notes: list[str]) -> str:
         raise gov.Refused("This PDF is a scan with no text in it. Run text recognition first, or upload the Word file.", 422)
     if blank:
         notes.append(f"{'Page' if len(blank) == 1 else 'Pages'} {', '.join(map(str, blank))}: almost no text, perhaps a picture")
-    form = [f"{k}: {v['/V']}" for k, v in (pdf.get_fields() or {}).items() if v.get("/V") not in (None, "", "/Off")]
+    form = [f"{k}: {v['/V']}" for k, v in (pdf.get_fields() or {}).items()
+            if v.get("/FT") != "/Sig" and isinstance(v.get("/V"), str) and v["/V"] not in ("", "/Off")]        # a signature is bytes, not text
     return "\n\n".join([f"# Page {i}\n{t}" for i, t in pages if t] + (["# Form fields\n" + "\n".join(form)] if form else []))
 
 
@@ -122,7 +142,7 @@ def _docx(data: bytes, notes: list[str]) -> str:
     from docx.table import Table
 
     def rows(table) -> list[str]:
-        return [x for r in table.rows for x in (" | ".join(c.text.strip() for c in r.cells), *(y for c in r.cells for t in c.tables for y in rows(t)))]
+        return [x for r in table.rows for x in (" | ".join("\n".join(_para(p._p) for p in c.paragraphs).strip() for c in r.cells), *(y for c in r.cells for t in c.tables for y in rows(t)))]
 
     d, out = docx.Document(io.BytesIO(data)), []
     for block in d.iter_inner_content():
@@ -130,13 +150,13 @@ def _docx(data: bytes, notes: list[str]) -> str:
             out += rows(block)
         else:
             level = re.match(r"Heading (\d)", block.style.name or "") if block.style else None
-            out.append(("#" * int(level[1]) + " " if level else "") + block.text)
-    rest = _xml_text(d.element.body, "p", "t")
+            out.append(("#" * int(level[1]) + " " if level else "") + _para(block._p))
+    rest = _xml_text(d.element.body)
     for part in d.part.package.iter_parts():
-        if re.search(r"/(header|footer|footnotes|endnotes|comments)\d*\.xml$", str(part.partname)):
-            rest += _xml_text(parse_xml(part.blob), "p", "t")
+        if re.search(r"/(header|footer|footnotes|endnotes|comments|diagrams/data|charts/chart)\d*\.xml$", str(part.partname)):
+            rest += _xml_text(parse_xml(part.blob))
     if more := _missed("\n".join(out), rest):
-        out += ["# Headers, notes and text boxes", *more]
+        out += ["# Headers, notes, text boxes and diagrams", *more]
     if n := _pictures(d.part.package):
         notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
     return "\n".join(out)
@@ -158,12 +178,12 @@ def _pptx(data: bytes, notes: list[str]) -> str:
     deck, out = Presentation(io.BytesIO(data)), []
     for i, slide in enumerate(deck.slides, 1):
         text = "\n".join(walk(slide.shapes))
-        rest = _xml_text(slide.element, "p", "t")
+        rest = _xml_text(slide.element)
         if slide.has_notes_slide:
-            rest += _xml_text(slide.notes_slide.element, "p", "t")
+            rest += _xml_text(slide.notes_slide.element)
         for rel in slide.part.rels.values():
             if not rel.is_external and re.search(r"/(diagrams/data|charts/chart|comments/)[^/]*\.xml$", str(rel.target_part.partname)):
-                rest += _xml_text(parse_xml(rel.target_part.blob), "p", "t")
+                rest += _xml_text(parse_xml(rel.target_part.blob))
         out.append("\n".join([f"# Slide {i}", text, *_missed(text, rest)]))
     if n := _pictures(deck.part.package):
         notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
@@ -178,12 +198,16 @@ def _xlsx(data: bytes, notes: list[str]) -> str:
            for ws in load_workbook(io.BytesIO(data), read_only=True, data_only=True).worksheets]
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = z.namelist()
-        side = [t for n in names if re.match(r"xl/(comments|threadedComments|drawings)/?[^/]*\.xml$", n)
-                for tag in ("comment", "threadedComment", "p") for t in _xml_text(parse_xml(z.read(n)), tag, "text" if tag == "threadedComment" else "t")]
+        side = []
+        for n in names:
+            if re.match(r"xl/(comments|threadedComments|drawings|diagrams/data|charts/chart)/?[^/]*\.xml$", n):
+                root = parse_xml(z.read(n))
+                side += _xml_text(root) + [t for e in root.iter() if _local(e) in ("comment", "threadedComment")
+                                           and (t := "".join(x.text or "" for x in e.iter() if _local(x) in ("t", "text"))).strip()]
         if n := sum(x.startswith("xl/media/") for x in names):
             notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
     if more := _missed("", side):
-        out.append("# Comments and text boxes\n" + "\n".join(more))
+        out.append("# Comments, text boxes and diagrams\n" + "\n".join(more))
     return "\n\n".join(out)
 
 
@@ -328,6 +352,9 @@ def _page(c: Connector, page_id: str, by: str) -> dict:
     except gov.NoRules:
         if gov.live_graph(release.load()[0], doc):          # it had rules before, so a person must look
             raise gov.Refused("This page has live rules, but its new version has none. Retire it, or correct the page.", 422)
+        with session() as s:
+            if old := s.scalar(select(Change).where(Change.tenant == TENANT, Change.doc_id == doc, Change.status == "in_review").limit(1)):
+                raise gov.Refused(f"The new version of this page has no rules, but version {old.version} still waits for review. Reject that one, or correct the page.", 422)
         return {"version": ver, "skipped": "no rules on this page"}
 
 
@@ -498,7 +525,9 @@ def dispatch(job_id: int) -> None:
     except Exception as e:
         log.exception("job %s could not start", job_id)
         with session() as s:
-            j = s.get(Job, job_id)
+            j = s.scalar(select(Job).where(Job.id == job_id).with_for_update())
+            if j.status != "queued":
+                return                                      # it did start: only the answer was lost
             j.status, j.error, j.finished_at = "failed", f"It could not start ({type(e).__name__}). Run it again.", now()
             gov.audit(s, "system", "job.failed", f"job:{job_id}", error=j.error)
 
