@@ -7,6 +7,7 @@ name = "ng-ont"
 version = "2.0.0"
 description = "Approved SOPs, database schemas and code syntax trees -> reviewed, versioned RDF (TriG history + Turtle current view)"
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = [
   "pyoxigraph>=0.5",          # Rust RDF store: merge, diff, TriG/Turtle

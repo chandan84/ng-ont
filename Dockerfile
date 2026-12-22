@@ -1,6 +1,6 @@
 FROM python:3.12-slim
 WORKDIR /app
-COPY pyproject.toml README.md ./
+COPY pyproject.toml README.md LICENSE ./
 COPY ngont ngont
 COPY agents agents
 RUN pip install --no-cache-dir -e ".[extract,tables,align,agents]"

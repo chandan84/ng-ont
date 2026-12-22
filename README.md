@@ -73,3 +73,7 @@ tools/       sample release builder, file embedder for the explorer
 ```
 
 Sample data uses placeholder table and column names. CARC codes are real.
+
+## License
+
+MIT. See [LICENSE](LICENSE). The tools it uses keep their own licenses.
