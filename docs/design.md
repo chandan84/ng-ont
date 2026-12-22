@@ -27,13 +27,16 @@ For the control plane (`ngont/control/web/`) and the chat widget. Read it before
 **The highlighter.** Yellow under words means "this is the part that matters", as on a printed policy. It marks the source sentence, a new value,
 the key words of a headline and the current page. It never decorates. **The source sits beside the rule**, because the job is to compare.
 
+**The sheet.** Commit to one strong color outside, and stay calm inside. It says "this is the document" at a glance. The idea comes from the
+[observability example](https://impeccable.style/gallery/view/d112e93e8393ad0d/) in the Impeccable gallery and the type from this project's own site.
+
 ## Parts (`base.css`)
 
 - **Type**: Newsreader for headlines, rules and quoted meaning. Public Sans for everything else. Both are served by the app, so no third party sees users.
   Sizes: 38 headline, 23 section, 21 rule, 15 body, 13 smallest. No italics or capital-letter labels.
-- **Color**: white page, `--ground` grey for the shell. Ink for text and the main button. Yellow marks, oxblood means danger or loss, green means live.
-  Blue is only for links and focus. Red and green always come with a word.
-- **Shape**: hairlines and space separate things. Boxes only for something you handle: the source, a dialog, the drop area, the decision bar. No box in a box.
+- **Color**: one field of cobalt is the shell, and the page is a white sheet on it. Inside the sheet: ink for text and the main button, yellow marks,
+  oxblood means danger or loss, green means live, cobalt is for links and focus. Red and green always come with a word.
+- **Shape**: crisp, 4 px corners at most. Hairlines and space separate things. Boxes only for something you handle: the source, a dialog, the drop area, the decision bar. No box in a box.
 - **Motion**: 180 ms on hover, one 320 ms entry when the page changes. None when the system asks for less motion.
 - **Words**: plain and short. Buttons say what happens. Errors say what to do next.
 
