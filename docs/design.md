@@ -27,14 +27,17 @@ For the control plane (`ngont/control/web/`) and the chat widget. Read it before
 **The highlighter.** Yellow under words means "this is the part that matters", as on a printed policy. It marks the source sentence, a new value,
 the key words of a headline and the current page. It never decorates. **The source sits beside the rule**, because the job is to compare.
 
-**The sheet.** Commit to one strong color outside, and stay calm inside. It says "this is the document" at a glance. The idea comes from the
-[observability example](https://impeccable.style/gallery/view/d112e93e8393ad0d/) in the Impeccable gallery and the type from this project's own site.
+**The endpaper.** The shell is marbled paper, as inside the cover of a bound ledger, and the page is a white sheet on it (`marble.js`). The ink moves slowly
+and carries one signal: cobalt when nothing waits, warming to oxblood when decisions wait for this person. The number beside Reviews says the same
+in words, so color is never the only sign. Motion belongs to the endpaper alone. The sheet stays still, because people read there.
+Rules for it: text only on the calm part; every ink there keeps at least 4.5 to 1 against white; gold only outside the text; a person can hold the ink still, and
+it does not move when the system asks for less motion or the tab is hidden. Without WebGL the shell is plain cobalt.
 
 ## Parts (`base.css`)
 
 - **Type**: Newsreader for headlines, rules and quoted meaning. Public Sans for everything else. Both are served by the app, so no third party sees users.
   Sizes: 38 headline, 23 section, 21 rule, 15 body, 13 smallest. No italics or capital-letter labels.
-- **Color**: one field of cobalt is the shell, and the page is a white sheet on it. Inside the sheet: ink for text and the main button, yellow marks,
+- **Color**: the shell mixes cobalt, navy, teal and oxblood. Inside the white sheet: ink for text and the main button, yellow marks,
   oxblood means danger or loss, green means live, cobalt is for links and focus. Red and green always come with a word.
 - **Shape**: crisp, 4 px corners at most. Hairlines and space separate things. Boxes only for something you handle: the source, a dialog, the drop area, the decision bar. No box in a box.
 - **Motion**: 180 ms on hover, one 320 ms entry when the page changes. None when the system asks for less motion.
@@ -42,7 +45,7 @@ the key words of a headline and the current page. It never decorates. **The sour
 
 ## Not here
 
-Number-tile dashboards, gradients, glow, icon tiles, colored side bars, cards for everything, Inter, beige pages, badges that repeat the text.
+Number-tile dashboards, stock gradients, blurred color clouds, glow, icon tiles, colored side bars, cards for everything, Inter, beige pages, badges that repeat the text.
 
 ## Check
 

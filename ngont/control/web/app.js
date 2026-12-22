@@ -1,5 +1,6 @@
 // Control plane. Text always enters the page as text, never as HTML.
-const $ = (s) => document.querySelector(s);
+import { marble, paused } from "./marble.js";
+const $ = (s) => document.querySelector(s), paper_ = marble();
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -226,7 +227,8 @@ async function show() {
   $("#root").replaceChildren(me.approval_mode === "single" ? h("div", { cls: "banner" }, "Single-person mode is on. One person can approve their own changes.") : "", h("div", { cls: "shell" }, h("nav", { "aria-label": "Main" }, h("div", { cls: "brand" }, h("img", { src: "/static/logo.svg", width: "26", alt: "" }), "NG-ONT"),
     h("div", { cls: "links" }, menu.map((g) => h("ul", {}, g.filter((m) => !m[2] || can(m[2])).map(([k, t]) => h("li", {}, h("a", { href: "#" + k, "aria-current": k === name ? "page" : null }, h("span", {}, t), k === "reviews" && me.waiting ? h("span", { cls: "n", title: "waiting for you" }, me.waiting) : null))))),
       conf.n8n_url || conf.fuseki_url ? h("ul", {}, [["n8n", conf.n8n_url], ["Fuseki", conf.fuseki_url]].filter((x) => x[1]).map(([t, u]) => h("li", {}, h("a", { href: u, target: "_blank", rel: "noopener" }, h("span", {}, t), "↗")))) : null),
-    h("div", { cls: "who" }, h("p", {}, me.email), h("p", {}, me.role), h("button", { onclick: act(async () => { await api("/logout", "POST"); me = null; boot(); }) }, "Sign out"))), h("main", {}, body)));
+    h("div", { cls: "who" }, h("p", {}, me.email), h("p", {}, me.role), matchMedia("(prefers-reduced-motion: reduce)").matches ? null : h("button", { cls: "motion", onclick: (e) => { paper_.pause(!paused()); e.target.textContent = paused() ? "Move the ink" : "Hold the ink still"; } }, paused() ? "Move the ink" : "Hold the ink still"), h("button", { onclick: act(async () => { await api("/logout", "POST"); me = null; boot(); }) }, "Sign out"))), h("main", {}, body)));
+  const narrow = innerWidth <= 860; paper_.set(me.waiting, narrow ? innerWidth : $("nav").getBoundingClientRect().right);
   const h1 = $("main h1"); document.title = `${h1.textContent} · NG-ONT`;
   if (moved) { scrollTo(0, 0); $("main").classList.add("enter"); h1.tabIndex = -1; h1.focus({ preventScroll: true }); if (name === "rules") $("main [type=search]")?.focus(); }
 }
@@ -236,6 +238,7 @@ async function boot() {
   const enter = async (b) => { await api("/login", "POST", b); me = await api("/me"); show(); }, google = h("div", {});
   $("#root").replaceChildren(h("main", { cls: "login" }, h("div", {}, h("div", { cls: "brand" }, h("img", { src: "/static/logo.svg", width: "32", alt: "" }), "NG-ONT"), h("h1", {}, "Claim rules that people ", h("mark", {}, "approved"), "."), h("p", { cls: "lead" }, "Every rule shows the sentence it came from and who let it go live.")), h("div", {}, h("h2", {}, "Sign in"), google,
     conf.dev_login ? h("form", { onsubmit: act((e) => enter(values(e.target))) }, field("email", "Email (development only)", { type: "email", required: true }), h("button", { cls: "btn" }, "Sign in")) : null)));
+  paper_.set(0, innerWidth <= 860 ? innerWidth : $(".login h1").getBoundingClientRect().right + 20);
   if (conf.google_client_id) {
     const s = h("script", { src: "https://accounts.google.com/gsi/client" });
     s.onload = () => { google.replaceChildren(); window.google.accounts.id.initialize({ client_id: conf.google_client_id, callback: (r) => enter({ credential: r.credential }).catch((e) => toast(e.message, true)) }); window.google.accounts.id.renderButton(google, { theme: "outline", size: "large", width: 300 }); };
