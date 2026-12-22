@@ -109,7 +109,7 @@ function codeBlock(code, lang, o) {
   o = o || {};
   const n = code.split("\n").length;
   const nums = o.lines ? '<pre class="ln" aria-hidden="true">' + Array.from({ length: n }, (_, i) => i + 1).join("\n") + "</pre>" : "";
-  return '<div class="cb"><div class="cb-bar"><span class="l">' + esc(lang === "none" ? "text" : lang) + '</span><span class="sp"></span>' +
+  return '<div class="cb"><div class="cb-bar"><span class="l">' + esc(o.label || (lang === "none" ? "text" : lang)) + '</span><span class="sp"></span>' +
     (o.extra || "") + copyBtn(code) + '</div><div class="cb-body">' + nums +
     '<pre class="code"><code>' + hl(code, lang) + "</code></pre></div></div>";
 }
@@ -861,7 +861,20 @@ function renderFormats() {
 
 /* ---- anatomy: exploded view ---- */
 let anTimer = 0;
-const AN_PARTS = [["Sentence", "Approved SOP text with the facts marked"], ["Extraction", "Each fact keeps its class and character span"], ["Triples", "Facts as subject, property, value"], ["SPARQL query", "Ask the graph a question"], ["Answer", "A row, with the source it came from"]];
+const AN_PARTS = [
+  ["Source", "The approved SOP that holds the rule", 1],
+  ["Parse", "Docling keeps the heading path for citations", 1],
+  ["Extract", "LangExtract marks each fact with its character span", 1],
+  ["Link", "The term is matched to the column that stores it", 1],
+  ["Check and approve", "Shapes, the gold set, then a person signs off", 1],
+  ["Publish", "Triples in a versioned graph, with provenance", 1],
+  ["The task", "A claim arrives without a prior authorization number", 2],
+  ["The agent plans", "It breaks the decision into tool calls", 2],
+  ["Ask the ontology", "An MCP tool runs a fixed SPARQL query", 2],
+  ["The answer", "One rule, with the exact source it came from", 2],
+  ["Check the data", "The mapping tells it which column to read", 2],
+  ["Decide and cite", "A decision anyone can trace back to the sentence", 2]];
+const kvHTML = rows => '<dl class="kv">' + rows.map(r => "<dt>" + esc(r[0]) + "</dt><dd>" + A(r[1]) + "</dd>").join("") + "</dl>";
 function sentenceHTML() {
   const a = D.anatomy, s = a.sentence;
   const ms = a.marks.map(m => ({ t: m[0], c: m[1], at: s.indexOf(m[0]) })).filter(m => m.at >= 0).sort((x, y) => x.at - y.at);
@@ -887,13 +900,17 @@ function answerHTML() {
 }
 function renderAnatomy() {
   const a = D.anatomy, st = S.an.stage;
-  const bodies = [sentenceHTML(), codeBlock(a.extraction, "json"), tripleHTML(), codeBlock(a.query, "sparql"), answerHTML()];
+  const bodies = [kvHTML(a.source) + sentenceHTML(), codeBlock(a.parsed, "markdown", { label: "Docling output · Markdown" }), kvHTML(a.extract_meta) + codeBlock(a.extraction, "json", { label: "Extracted facts · JSON" }),
+    codeBlock(a.mapping, "none", { label: "mappings/claims.sssom.tsv" }), codeBlock(a.review, "none", { label: "Gate results" }), tripleHTML() + codeBlock(a.provenance, "turtle", { label: "Provenance · registry graph" }),
+    '<div class="tbl-wrap"><table class="t edi"><thead><tr><th>EDI 837P segment</th><th>What it says</th></tr></thead><tbody>' + a.claim.split("\n").map(l => { const k = l.indexOf("← "); const seg = l.slice(0, k).trim(), m = l.slice(k + 2); return '<tr' + (seg ? "" : ' class="miss"') + '><td class="mono">' + (seg ? esc(seg) : "REF*G1 … missing") + "</td><td>" + A(m) + "</td></tr>"; }).join("") + "</tbody></table></div>", codeBlock(a.plan, "none", { label: "Agent plan" }), codeBlock(a.call1, "javascript", { label: "MCP tool call" }) + codeBlock(a.query, "sparql", { label: "queries/auth_steps.rq · SPARQL" }), answerHTML(),
+    codeBlock(a.call2, "sql", { label: "Mapping lookup, then read-only SQL" }), codeBlock(a.decision, "javascript", { label: "Agent decision, with citation" }) + '<p class="an-after">' + A(a.after) + "</p>"];
+  const ACTS = { 1: ["Part one", "Make the fact", "From an approved sentence to a reviewed, versioned triple."], 2: ["Part two", "Use the fact", "A claims agent decides a real claim with it, and cites it."] };
   $("#view-anatomy").innerHTML = '<div class="pg"><div class="tile"><div class="tilehead"><h2 class="disp">Anatomy of a fact</h2><span class="sp"></span>' +
     '<div class="an-ctl"><span class="count mono" aria-live="polite">' + pad2(st) + " <em>/ " + pad2(AN_PARTS.length) + '</em></span><button type="button" class="btn pri" data-an="play">' + (S.an.playing ? "Pause" : st >= AN_PARTS.length ? "Replay ↗" : "Play ↗") + '</button><button type="button" class="btn" data-an="step"' + (st >= AN_PARTS.length ? " disabled" : "") + '>Next part</button><button type="button" class="btn ghost" data-an="reset">Reset</button></div></div>' +
-    '<p class="lead" style="font-size:15.5px;margin-bottom:14px">One sentence from an approved SOP, exploded into the five parts it passes through on the way to a queryable fact. Press play, or step through.</p>' +
+    '<div class="an-goal"><span class="micro">The objective</span><p>' + A(a.goal) + '</p><div class="an-acts"><div><b>Part one · Make the fact</b><span>Steps 1–6: ingestion, linking, checks, release</span></div><div><b>Part two · Use the fact</b><span>Steps 7–12: the agent, its tools, the decision</span></div></div></div>' +
     '<div class="fig"><div class="axis" aria-hidden="true"></div>' +
-    AN_PARTS.map((p, i) => '<article class="part' + (i < st ? " on" : "") + (i === st - 1 ? " cur" : "") + '" data-part="' + i + '"><div class="callout" aria-hidden="true">' + (i + 1) + '</div><div class="pbox"><div class="phead"><h3 class="disp">' + p[0] + '</h3><span class="pdesc">' + p[1] + '</span></div><div class="pcont">' + bodies[i] + "</div></div></article>").join("") +
-    '<div class="fig-cap"><span>Fig. 1 — One sentence, exploded: ' + AN_PARTS.length + ' parts</span><span>' + AN_PARTS.map((p, i) => (i + 1) + " " + p[0].toLowerCase()).join(" · ") + "</span></div></div></div></div>";
+    AN_PARTS.map((p, i) => (i === 0 || AN_PARTS[i - 1][2] !== p[2] ? '<div class="act"><span class="micro">' + ACTS[p[2]][0] + '</span><h3>' + ACTS[p[2]][1] + '</h3><p>' + ACTS[p[2]][2] + "</p></div>" : "") + '<article class="part' + (i < st ? " on" : "") + (i === st - 1 ? " cur" : "") + '" data-part="' + i + '"><div class="callout" aria-hidden="true">' + (i + 1) + '</div><div class="pbox"><div class="phead"><h3 class="disp">' + p[0] + '</h3><span class="pdesc">' + p[1] + '</span></div><div class="pcont">' + bodies[i] + "</div></div></article>").join("") +
+    '<div class="fig-cap"><span>One sentence, from approval to a cited decision: ' + AN_PARTS.length + ' steps</span></div></div></div></div>';
 }
 function anSet(stage, scroll) {
   S.an.stage = clamp(stage, 0, AN_PARTS.length);

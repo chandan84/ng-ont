@@ -1,7 +1,10 @@
+# Steps that require prior authorization, with the denial code they cite and
+# the exact source span. Runs on the current view (release/ontology.ttl).
 PREFIX sop: <https://payer.example/sop/>
-SELECT ?step ?text ?span WHERE {
+SELECT ?step ?text ?code ?span WHERE {
   ?step a sop:Step ;
         sop:requires_auth true ;
         sop:text ?text ;
         sop:source_span ?span .
+  OPTIONAL { ?step sop:cites_code ?code }
 }

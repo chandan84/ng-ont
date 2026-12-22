@@ -762,6 +762,22 @@ body.allconn #gRails .rail.dim{opacity:.15}
 .legend{flex-wrap:nowrap;white-space:nowrap}
 .trk{gap:7px;padding-left:6px;padding-right:12px}
 .trk small{display:none}
+
+/* anatomy: objective, two parts */
+.an-goal{border:1px solid var(--rule2);border-radius:6px;background:#fff;padding:20px 22px;margin:6px 0 26px}
+.an-goal p{font:400 21px/1.45 var(--disp);margin:8px 0 16px;max-width:70ch;color:var(--ink)}
+.an-acts{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--rule)}
+.an-acts div{padding:12px 16px 0 0}.an-acts div+div{padding-left:16px;border-left:1px solid var(--rule)}
+.an-acts b{display:block;font:500 17px var(--disp)}.an-acts span{font-size:13.5px;color:#555a61}
+.act{position:relative;margin:8px 0 22px 66px;padding-top:6px}
+.act h3{font:400 34px/1.05 var(--disp);letter-spacing:-.02em;margin:6px 0 4px}
+.act p{margin:0;color:#555a61;font-size:14.5px}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0 0 12px;font-size:13.5px}
+.kv dt{color:#555a61;font-weight:500}.kv dd{margin:0}
+.pcont>*+*{margin-top:10px}
+.an-after{margin:12px 0 0;font-size:14px;color:var(--ink2);border-top:1px solid var(--rule);padding-top:10px}
+.t.edi td.mono{font:500 13px var(--mono);white-space:nowrap}.t.edi tr.miss td{color:#a33a2a;font-weight:600}
+@media (max-width:720px){.an-acts{grid-template-columns:1fr}.an-acts div+div{padding-left:0;border-left:0}.act{margin-left:0}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
@@ -787,9 +803,9 @@ body.allconn #gRails .rail.dim{opacity:.15}
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-diff.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-docker.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
-<script defer src="./data.js?v=lines6"></script>
-<script defer src="./files.js?v=lines6"></script>
-<script defer src="./app.js?v=lines6"></script>
+<script defer src="./data.js?v=anat2"></script>
+<script defer src="./files.js?v=anat2"></script>
+<script defer src="./app.js?v=anat2"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
