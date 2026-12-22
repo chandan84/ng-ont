@@ -17,7 +17,6 @@ locals {
   url    = { for s in ["app", "n8n", "fuseki"] : s => "https://ngont-${s}-${data.google_project.this.number}.${var.region}.run.app" }
   images = "${var.region}-docker.pkg.dev/${var.project}/ngont"
   store  = "gs://${google_storage_bucket.store.name}/ng-ont"
-  sql    = google_sql_database_instance.main.connection_name
 }
 
 # ---- identities: one per service, each with only what it needs ----
@@ -25,13 +24,6 @@ resource "google_service_account" "svc" {
   for_each     = toset(["app", "n8n", "fuseki", "invoker"])
   account_id   = "ngont-${each.key}"
   display_name = "ng-ont ${each.key}"
-}
-
-resource "google_project_iam_member" "sql" {
-  for_each = toset(["app", "n8n"])
-  project  = var.project
-  role     = "roles/cloudsql.client"
-  member   = google_service_account.svc[each.key].member
 }
 
 # ---- buckets ----
@@ -79,6 +71,36 @@ resource "google_storage_bucket_iam_member" "fuseki" {
   member = google_service_account.svc["fuseki"].member
 }
 
+# ---- private network: the database has no public address, which is safer, and a stopped one costs no address fee ----
+resource "google_compute_network" "main" {
+  name                    = "ngont"
+  auto_create_subnetworks = false
+}
+
+resource "google_compute_subnetwork" "run" {
+  name                     = "ngont-run"
+  network                  = google_compute_network.main.id
+  region                   = var.region
+  ip_cidr_range            = "10.20.0.0/24"
+  private_ip_google_access = true
+}
+
+resource "google_compute_global_address" "sql" {
+  name          = "ngont-sql"
+  network       = google_compute_network.main.id
+  purpose       = "VPC_PEERING"
+  address_type  = "INTERNAL"
+  address       = "10.21.0.0"
+  prefix_length = 20
+}
+
+resource "google_service_networking_connection" "sql" {
+  network                 = google_compute_network.main.id
+  service                 = "servicenetworking.googleapis.com"
+  reserved_peering_ranges = [google_compute_global_address.sql.name]
+  deletion_policy         = "ABANDON"
+}
+
 # ---- database: one small Postgres, two databases ----
 resource "google_sql_database_instance" "main" {
   name                = "ngont"
@@ -101,10 +123,12 @@ resource "google_sql_database_instance" "main" {
       backup_retention_settings { retained_backups = 14 }
     }
     ip_configuration {
-      ipv4_enabled = true # no authorized networks: only the IAM-checked connector gets in
-      ssl_mode     = "ENCRYPTED_ONLY"
+      ipv4_enabled    = false
+      private_network = google_compute_network.main.id
+      ssl_mode        = "ENCRYPTED_ONLY"
     }
   }
+  depends_on = [google_service_networking_connection.sql]
   lifecycle { ignore_changes = [settings[0].activation_policy, settings[0].disk_size] } # power.sh owns on and off
 }
 

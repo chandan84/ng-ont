@@ -5,7 +5,20 @@ Turns approved SOPs, database schemas and source code into a reviewed, versioned
 - **Explorer:** `site/`, an interactive architecture map with walkthroughs, code and a glossary. Live at https://chandan84.github.io/ng-ont/ (GitHub Pages, deploy from branch `main`, root). After changing code, run `make site` and commit `site/files.js`; CI fails if you forget.
 - **Architecture and design choices:** [docs/architecture.md](docs/architecture.md)
 
-## Quick start
+## Control plane
+
+Upload policies, connect a wiki, code and databases, review what Claude found beside its source, approve, undo, and let staff ask questions.
+
+```bash
+pip install -e ".[control]"
+make control                         # http://localhost:8080, sign in as admin@example.com, chat widget at /demo
+```
+
+- **Set it up on Google Cloud:** [docs/playbook.md](docs/playbook.md)
+- **Plan and how the result is verified:** [docs/plan.md](docs/plan.md). **Design system:** [docs/design.md](docs/design.md)
+
+## Quick start on your own server
+
 
 ```bash
 cp .env.example .env                 # NGONT_STORE: a folder for one server, a bucket for several;

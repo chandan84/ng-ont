@@ -3,11 +3,13 @@
 Every row carries a tenant, so one deployment can serve one company today and more later.
 """
 import os
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
 
 from sqlalchemy import JSON, DateTime, Float, Integer, String, Text, UniqueConstraint, create_engine, event, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from ngont.config import ROOT
@@ -169,13 +171,20 @@ def engine():
         (ROOT / "data").mkdir(exist_ok=True)
         url = f"sqlite:///{ROOT / 'data' / 'control.db'}"
     lite = url.startswith("sqlite")
-    e = create_engine(url, pool_pre_ping=True, **({"connect_args": {"timeout": 30}} if lite else {"pool_size": 4, "max_overflow": 2}))
+    e = create_engine(url, pool_pre_ping=True, **({"connect_args": {"timeout": 30}} if lite else {"pool_size": 4, "max_overflow": 2, "connect_args": {"connect_timeout": 10}}))
     if lite:
         event.listen(e, "connect", lambda c, _: c.execute("PRAGMA journal_mode=WAL"))
-    with e.begin() as c:
-        lock(c, 1)                                         # two new servers must not create tables at once
-        Base.metadata.create_all(c)
-    return e
+    until = time.monotonic() + float(os.environ.get("NGONT_DB_WAIT", 180 if os.environ.get("K_SERVICE") else 0))
+    while True:                                            # a fresh server's private network, or a waking database, can need a minute
+        try:
+            with e.begin() as c:
+                lock(c, 1)                                 # two new servers must not create tables at once
+                Base.metadata.create_all(c)
+            return e
+        except OperationalError:
+            if time.monotonic() > until:
+                raise
+            time.sleep(3)
 
 
 def lock(conn, key: int) -> None:

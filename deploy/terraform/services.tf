@@ -12,9 +12,9 @@ resource "google_cloud_run_v2_service" "app" {
     timeout                          = "1800s"
     max_instance_request_concurrency = 20
     scaling { max_instance_count = 4 }
-    volumes {
-      name = "cloudsql"
-      cloud_sql_instance { instances = [local.sql] }
+    vpc_access {
+      network_interfaces { subnetwork = google_compute_subnetwork.run.id }
+      egress = "PRIVATE_RANGES_ONLY"
     }
     containers {
       image = "${local.images}/app:${var.image_tag}"
@@ -23,14 +23,10 @@ resource "google_cloud_run_v2_service" "app" {
         cpu_idle          = true
         startup_cpu_boost = true
       }
-      volume_mounts {
-        name       = "cloudsql"
-        mount_path = "/cloudsql"
-      }
       startup_probe {
         http_get { path = "/api/config" }
         period_seconds    = 5
-        failure_threshold = 24
+        failure_threshold = 40
       }
       dynamic "env" {
         for_each = {
@@ -44,7 +40,8 @@ resource "google_cloud_run_v2_service" "app" {
           N8N_URL              = local.url.n8n
           N8N_WEBHOOK_URL      = "${local.url.n8n}/webhook/ngont"
           FUSEKI_UI_URL        = local.url.fuseki
-          PGHOST               = "/cloudsql/${local.sql}"
+          PGHOST               = google_sql_database_instance.main.private_ip_address
+          PGSSLMODE            = "require"
           PGUSER               = "ngont"
           PGDATABASE           = "ngont"
           DATABASE_URL         = "postgresql+psycopg://"
@@ -73,31 +70,35 @@ resource "google_cloud_run_v2_service" "app" {
       }
     }
   }
-  depends_on = [google_secret_manager_secret_iam_member.read, google_sql_user.db, google_sql_database.db, google_project_iam_member.sql]
+  depends_on = [google_secret_manager_secret_iam_member.read, google_sql_user.db, google_sql_database.db]
   lifecycle { ignore_changes = [scaling, client, client_version] }
 }
 
 locals {
   tools = {
-    n8n    = { port = 5678, open = "^/webhook/,^/healthz$", health = "/healthz", memory = "1Gi" }
-    fuseki = { port = 3030, open = "^/\\$/ping$", health = "/$/ping", memory = "2Gi" }
+    n8n    = { port = 5678, open = "^/webhook/,^/healthz$", health = "/healthz", memory = "2Gi" }
+    fuseki = { port = 3030, open = "^/\\$/ping$", health = "/$/ping", memory = "1Gi" }
   }
   tool_env = {
     n8n = {
-      DB_TYPE                      = "postgresdb"
-      DB_POSTGRESDB_HOST           = "/cloudsql/${local.sql}"
-      DB_POSTGRESDB_DATABASE       = "n8n"
-      DB_POSTGRESDB_USER           = "n8n"
-      N8N_PORT                     = "5678"
-      N8N_EDITOR_BASE_URL          = local.url.n8n
-      WEBHOOK_URL                  = local.url.n8n
-      N8N_PROXY_HOPS               = "2"
-      N8N_BLOCK_ENV_ACCESS_IN_NODE = "true"
-      N8N_DIAGNOSTICS_ENABLED      = "false"
-      N8N_RESTRICT_FILE_ACCESS_TO  = "/tmp"
-      EXECUTIONS_DATA_PRUNE        = "true"
-      EXECUTIONS_DATA_MAX_AGE      = "336"
-      GENERIC_TIMEZONE             = "Etc/UTC"
+      DB_TYPE                               = "postgresdb"
+      DB_POSTGRESDB_HOST                    = google_sql_database_instance.main.private_ip_address
+      DB_POSTGRESDB_CONNECTION_TIMEOUT      = "120000"
+      DB_POSTGRESDB_SSL_ENABLED             = "true"
+      DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED = "false" # encrypted, inside our own private network
+      DB_POSTGRESDB_DATABASE                = "n8n"
+      DB_POSTGRESDB_USER                    = "n8n"
+      N8N_LISTEN_ADDRESS                    = "127.0.0.1"
+      N8N_PORT                              = "5678"
+      N8N_EDITOR_BASE_URL                   = local.url.n8n
+      WEBHOOK_URL                           = local.url.n8n
+      N8N_PROXY_HOPS                        = "2"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE          = "true"
+      N8N_DIAGNOSTICS_ENABLED               = "false"
+      N8N_RESTRICT_FILE_ACCESS_TO           = "/tmp"
+      EXECUTIONS_DATA_PRUNE                 = "true"
+      EXECUTIONS_DATA_MAX_AGE               = "336"
+      GENERIC_TIMEZONE                      = "Etc/UTC"
     }
     fuseki = {
       FUSEKI_URL      = "http://localhost:3030/sop"
@@ -127,11 +128,11 @@ resource "google_cloud_run_v2_service" "tool" {
   template {
     service_account = google_service_account.svc[each.key].email
     timeout         = "3600s"
-    dynamic "volumes" {
+    dynamic "vpc_access" {
       for_each = each.key == "n8n" ? [1] : []
       content {
-        name = "cloudsql"
-        cloud_sql_instance { instances = [local.sql] }
+        network_interfaces { subnetwork = google_compute_subnetwork.run.id }
+        egress = "PRIVATE_RANGES_ONLY"
       }
     }
     volumes {
@@ -155,13 +156,6 @@ resource "google_cloud_run_v2_service" "tool" {
         name       = "users"
         mount_path = "/etc/users"
       }
-      dynamic "volume_mounts" {
-        for_each = each.key == "n8n" ? [1] : []
-        content {
-          name       = "cloudsql"
-          mount_path = "/cloudsql"
-        }
-      }
       startup_probe {
         http_get { path = each.value.health }
         period_seconds    = 10
@@ -181,8 +175,8 @@ resource "google_cloud_run_v2_service" "tool" {
           OAUTH2_PROXY_AUTHENTICATED_EMAILS_FILE = "/etc/users/emails"
           OAUTH2_PROXY_HTTP_ADDRESS              = "0.0.0.0:8080"
           OAUTH2_PROXY_REDIRECT_URL              = "${local.url[each.key]}/oauth2/callback"
-          OAUTH2_PROXY_UPSTREAMS                 = "http://localhost:${each.value.port}"
-          OAUTH2_PROXY_REVERSE_PROXY             = "true"
+          OAUTH2_PROXY_UPSTREAMS                 = "http://127.0.0.1:${each.value.port}"
+          OAUTH2_PROXY_REVERSE_PROXY             = "false" # "true" lets a forged X-Forwarded-Uri header skip the sign-in
           OAUTH2_PROXY_COOKIE_SECURE             = "true"
           OAUTH2_PROXY_COOKIE_EXPIRE             = "10h"
           OAUTH2_PROXY_SKIP_PROVIDER_BUTTON      = "true"
@@ -207,6 +201,6 @@ resource "google_cloud_run_v2_service" "tool" {
       }
     }
   }
-  depends_on = [google_secret_manager_secret_iam_member.read, google_secret_manager_secret_iam_member.allow, google_sql_user.db, google_sql_database.db, google_project_iam_member.sql]
+  depends_on = [google_secret_manager_secret_iam_member.read, google_secret_manager_secret_iam_member.allow, google_sql_user.db, google_sql_database.db]
   lifecycle { ignore_changes = [scaling, client, client_version] }
 }

@@ -15,6 +15,6 @@ COPY --from=java /opt/java/openjdk /opt/java
 COPY --from=java /opt/fuseki /opt/fuseki
 COPY --chmod=755 deploy/run-with-sign-in.sh /usr/local/bin/run-with-sign-in.sh
 RUN mkdir /fuseki && chown app /fuseki
-ENV JAVA_HOME=/opt/java PATH=/opt/java/bin:$PATH FUSEKI_HOME=/opt/fuseki FUSEKI_BASE=/fuseki JVM_ARGS=-Xmx900m
+ENV JAVA_HOME=/opt/java PATH=/opt/java/bin:$PATH FUSEKI_HOME=/opt/fuseki FUSEKI_BASE=/fuseki JVM_ARGS=-Xmx500m
 USER app
 CMD ["run-with-sign-in.sh", "/opt/fuseki/fuseki-server --port=3030 --localhost", "python -m ngont.sync_fuseki"]

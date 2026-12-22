@@ -18,6 +18,13 @@ human review in your workflow, and Git releases. That is still the right shape. 
 
 The watch list waits on standards that are not final yet.
 
+## Control plane
+
+`ngont/control/` adds people and rules around the same core. Every source becomes a **change**: a draft with a hash. Reviewers approve that hash, so an edit
+cancels earlier approvals. Publishing still goes through `ngont/release.py`, with its schema gate and compare-and-swap pointer. The app database holds users, changes,
+reviews and the audit chain. The bucket holds what is live, so the rules survive the loss of the database, and a copy of each audit hash lies outside it.
+Chat reads the live release only. The server checks that each cited rule was really looked up, and drops the answer otherwise.
+
 ## Flow
 
 ```mermaid

@@ -13,19 +13,22 @@ REPO_ID="$(curl -fsS "https://api.github.com/repos/$REPO" | python3 -c 'import j
 echo "== Services"
 gcloud services enable run.googleapis.com sqladmin.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com \
   cloudtasks.googleapis.com cloudscheduler.googleapis.com storage.googleapis.com iam.googleapis.com iamcredentials.googleapis.com \
-  sts.googleapis.com cloudresourcemanager.googleapis.com monitoring.googleapis.com
+  sts.googleapis.com cloudresourcemanager.googleapis.com monitoring.googleapis.com compute.googleapis.com servicenetworking.googleapis.com
 
 echo "== Terraform state and image storage"
 STATE="$PROJECT-ngont-tfstate"
 gcloud storage buckets describe "gs://$STATE" >/dev/null 2>&1 || gcloud storage buckets create "gs://$STATE" --location="$REGION" --uniform-bucket-level-access --public-access-prevention
 gcloud storage buckets update "gs://$STATE" --versioning >/dev/null
 gcloud artifacts repositories describe ngont --location="$REGION" >/dev/null 2>&1 || gcloud artifacts repositories create ngont --repository-format=docker --location="$REGION"
+RULES="$(mktemp)"   # every deploy adds about 2 GB of images: keep the newest five of each
+echo '[{"name":"old","action":{"type":"Delete"},"condition":{"olderThan":"7d"}},{"name":"newest","action":{"type":"Keep"},"mostRecentVersions":{"keepCount":5}}]' > "$RULES"
+gcloud artifacts repositories set-cleanup-policies ngont --location="$REGION" --policy="$RULES" --no-dry-run >/dev/null
 
 echo "== Deploy account for GitHub (no key)"
 SA="ngont-deploy@$PROJECT.iam.gserviceaccount.com"
 gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || { gcloud iam service-accounts create ngont-deploy --display-name="GitHub deploy"; sleep 10; }
 for role in run.admin cloudsql.admin storage.admin secretmanager.admin cloudtasks.admin cloudscheduler.admin artifactregistry.writer \
-            iam.serviceAccountAdmin iam.serviceAccountUser resourcemanager.projectIamAdmin monitoring.editor serviceusage.serviceUsageConsumer; do
+            iam.serviceAccountAdmin iam.serviceAccountUser resourcemanager.projectIamAdmin monitoring.editor compute.networkAdmin servicenetworking.networksAdmin serviceusage.serviceUsageConsumer; do
   gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role="roles/$role" --condition=None >/dev/null
 done
 COND="assertion.repository_id=='$REPO_ID' && assertion.ref=='refs/heads/$BRANCH'"
