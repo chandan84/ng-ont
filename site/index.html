@@ -831,6 +831,23 @@ body.allconn #gRails .rail.dim{opacity:.15}
 @media (max-width:1280px) and (min-width:1100.01px){.hj{padding:20px 18px}}
 @media (max-width:1100px){.hjs{grid-template-columns:repeat(2,1fr)}.an-tabs{grid-template-columns:repeat(2,1fr)}.txx{grid-template-columns:1fr}.txx>section{height:360px}.txx>section+section{border-left:0;border-top:1px solid var(--rule2)}}
 @media (max-width:720px){.hjs,.an-tabs{grid-template-columns:1fr}.legend .opt{display:none}}
+
+/* anatomy: where each answer comes from */
+.k-ont{--k:#6b4400;--kb:#fdf3d3;--kl:#e0c68e}.k-db{--k:#1b3f8f;--kb:#eaf0fc;--kl:#b3c5ec}.k-claim{--k:#383b40;--kb:#f0f2f4;--kl:#c8ccd2}.k-rule{--k:#17594e;--kb:#e6f3f0;--kl:#a9cfc7}.k-code{--k:#84245f;--kb:#f9eaf3;--kl:#e0b3cd}
+.lk{border:1px solid var(--rule2);border-radius:6px;background:#fff;margin:0 0 30px;overflow:hidden}
+.lk-h{padding:18px 22px 16px}.lk-h h3{font-size:26px;margin:0 0 6px}.lk-h p{margin:0;font-size:15px;line-height:1.5;color:var(--ink2);max-width:78ch}
+.lk ol{list-style:none;margin:0;padding:0}
+.lk li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr) auto;gap:0 44px;align-items:center;padding:14px 22px;border-top:1px solid var(--rule)}
+.lk-q{font-size:15px;font-weight:600;line-height:1.35}.lk-q small{display:block;font:500 12px/1.4 var(--mono);color:#555a61;margin-bottom:3px}
+.lk-w{position:relative;border:1px solid var(--kl);background:var(--kb);border-radius:6px;padding:9px 13px;font-size:13.5px;line-height:1.4}
+.lk-w b{display:block;color:var(--k);font-size:14px}.lk-w span{color:var(--ink2)}
+.lk-w button{display:block;border:0;background:none;padding:3px 0 0;font:500 12px var(--mono);color:var(--k);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.lk-w::before,.lk-w::after{content:"→";position:absolute;top:50%;transform:translateY(-50%);color:#555a61;font-size:17px}.lk-w::before{left:-31px}.lk-w::after{right:-31px}
+.lk-a{font-size:14.5px;line-height:1.4}
+.lk-s{border:1px solid var(--rule2);border-radius:999px;background:#fff;font:500 12.5px var(--body);color:var(--ink);padding:6px 12px;cursor:pointer;white-space:nowrap}.lk-s:hover{border-color:var(--ink)}
+.lk-path{display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;border:1px solid var(--kl);background:var(--kb);border-radius:6px;padding:8px 12px;font:500 12.5px/1.4 var(--mono)}
+.lk-path b{font:600 13px var(--body);color:var(--k);margin-right:4px}.lk-path i{font-style:normal;color:#555a61}
+@media (max-width:900px){.lk li{grid-template-columns:1fr;gap:10px;justify-items:start}.lk-w{width:100%;box-sizing:border-box}.lk-w::before,.lk-w::after{display:none}.lk-a::before{content:"→ ";color:#555a61}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
@@ -856,9 +873,9 @@ body.allconn #gRails .rail.dim{opacity:.15}
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-diff.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-docker.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
-<script defer src="./data.js?v=code2"></script>
-<script defer src="./files.js?v=code2"></script>
-<script defer src="./app.js?v=code2"></script>
+<script defer src="./data.js?v=look1"></script>
+<script defer src="./files.js?v=look1"></script>
+<script defer src="./app.js?v=look1"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

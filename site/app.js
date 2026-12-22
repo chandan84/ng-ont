@@ -943,7 +943,18 @@ function answerHTML() {
   return '<div class="tbl-wrap"><table class="t"><thead><tr>' + (vars.length ? vars.map(v => "<th>" + esc(v) + "</th>").join("") : a.answer[0].map((_, i) => "<th>col " + (i + 1) + "</th>").join("")) + "</tr></thead><tbody>" +
     a.answer.map(r => "<tr>" + r.map((c, i) => '<td class="' + (i === 0 ? "mono" : "") + '" style="' + (i === 0 ? "font-size:12.5px;overflow-wrap:anywhere" : "") + '">' + esc(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>";
 }
+function pathHTML(b) {
+  return '<div class="lk-path k-' + b[1] + '"><b>Looks in: ' + esc(b[2]) + "</b>" + b[3].map(x => "<span>" + esc(x) + "</span>").join('<i aria-hidden="true">›</i>') + "</div>";
+}
+/* where every answer comes from: one row per lookup, linked to its step */
+function looksHTML(sc) {
+  const m = sc.make.length;
+  return '<section class="lk"><div class="lk-h"><h3 class="disp">Where each answer comes from</h3><p>' + A(sc.lead) + "</p></div><ol>" +
+    sc.looks.map((r, i) => '<li class="k-' + r[1] + '"><div class="lk-q"><small>' + esc(r[5]) + "</small>" + esc(r[0]) + '</div><div class="lk-w"><b>' + esc(r[2]) + "</b><span>" + esc(r[3]) + "</span>" +
+      (r[4] ? '<button type="button" data-file="' + esc(r[4]) + '">' + esc(r[4].split("/").slice(-2).join("/")) + " ↗</button>" : "") + '</div><div class="lk-a">' + esc(r[6]) + '</div><button type="button" class="lk-s" data-anstep="' + (m + r[7] + 1) + '">Step ' + (m + r[7] + 1) + "</button></li>").join("") + "</ol></section>";
+}
 function anBlock(b) {
+  if (b[0] === "path") return pathHTML(b);
   if (b[0] === "kv") return kvHTML(b[1]);
   if (b[0] === "sent") return sentenceHTML(b[1], b[2]);
   if (b[0] === "code") return codeBlock(b[1], b[2], { label: b[3] });
@@ -964,7 +975,7 @@ function renderAnatomy() {
   $("#view-anatomy").innerHTML = '<div class="pg"><div class="tile"><div class="tilehead"><h2 class="disp">Anatomy of a fact</h2><span class="sp"></span>' +
     '<div class="an-ctl"><span class="count mono" aria-live="polite">' + pad2(st) + " <em>/ " + pad2(n) + '</em></span><button type="button" class="btn pri" data-an="play">' + (S.an.playing ? "Pause" : st >= n ? "Replay ↗" : "Play ↗") + '</button><button type="button" class="btn" data-an="step"' + (st >= n ? " disabled" : "") + '>Next step</button><button type="button" class="btn ghost" data-an="reset">Reset</button></div></div>' +
     '<div class="an-tabs" role="tablist" aria-label="Scenarios">' + SC.map((x, i) => { const t = TRACK_UI[x.line]; return '<button type="button" role="tab" data-ansc="' + i + '" aria-selected="' + (x === sc) + '"><span class="pip ' + t.cls + '">' + t.letter + '</span><span class="tx"><b>' + esc(x.name) + "</b><small>" + esc(x.who) + " · " + (x.make.length + x.use.length) + " steps</small></span></button>"; }).join("") + "</div>" +
-    '<div class="an-goal"><span class="micro">The objective · line ' + u.letter + " · " + esc(trackName(sc.line)) + "</span><p>" + A(sc.goal) + "</p>" + (sc.status ? '<p class="an-status">' + A(sc.status) + "</p>" : "") + "</div>" +
+    '<div class="an-goal"><span class="micro">The objective · line ' + u.letter + " · " + esc(trackName(sc.line)) + "</span><p>" + A(sc.goal) + "</p>" + (sc.status ? '<p class="an-status">' + A(sc.status) + "</p>" : "") + "</div>" + looksHTML(sc) +
     '<div class="an-cols">' + col("Part one · steps 1–" + m, "Make the fact", "Ingestion, linking, checks and release.", 0, m) +
       col("Part two · steps " + (m + 1) + "–" + n, "Use the fact", esc(sc.who) + " puts the fact to work, and cites it.", m, n) + "</div>" +
     '<div class="fig-cap"><span>Press Play to fill both columns in order, or pick another scenario above.</span></div></div></div>';
@@ -1144,6 +1155,7 @@ function initEvents() {
     if ((b = q("[data-area]"))) { S.upArea = b.dataset.area; renderUpgrades(); return; }
     if ((b = q("[data-group]"))) { S.glossGroup = b.dataset.group; renderGlossary(); return; }
     if ((b = q("[data-ansc]"))) { stopAnatomy(); S.an.sc = +b.dataset.ansc; S.an.stage = 0; renderAnatomy(); return; }
+    if ((b = q("[data-anstep]"))) { stopAnatomy(); anSet(+b.dataset.anstep, true); return; }
     if ((b = q("[data-an]"))) {
       const a = b.dataset.an;
       if (a === "play") anPlay(); else if (a === "step") { stopAnatomy(); anSet(S.an.stage + 1, true); } else { stopAnatomy(); anSet(0); }

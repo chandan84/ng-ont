@@ -9,7 +9,7 @@
 <https://payer.example/sop.owl.ttl> dcterms:title "SOP ontology" ;
 	a owl:Ontology ;
 	rdfs:label "sop" ;
-	skos:definition "Facts extracted from approved SOPs and merged code. Each SOP version and code commit lives in its own named graph; provenance (source, run, model, prompt version, approver) lives in the registry graph." .
+	skos:definition "Facts extracted from approved SOPs and merged code. Each SOP version and code commit lives in its own named graph; provenance (source, run, model, prompt version) lives in the registry graph." .
 sop:CarcCode\#16 a owl:Class ;
 	rdfs:label "16" ;
 	rdfs:subClassOf sop:CarcCode ;

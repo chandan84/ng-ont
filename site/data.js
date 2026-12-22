@@ -167,7 +167,7 @@ components: [
  i:"Review package", o:"Approved IRIs", files:["ngont/api.py"]},
 
 {id:"release", t:7, cat:"gov", n:"Release store", s:"Named graphs + PROV-O",
- one:"pyoxigraph (Rust) holds one named graph per SOP version and per code commit, plus a registry graph recording who, when, which source, model and prompt produced it.",
+ one:"pyoxigraph (Rust) holds one named graph per SOP version and per code commit, plus a registry graph recording when, and which source, model and prompt produced it.",
  why:"History, audit and rollback become graph operations. TriG keeps every version; the Turtle file is the current view, so your .ttl deliverable stays simple. Rust is much faster than pure-Python rdflib for merge and serialization.",
  how:["publish() adds the approved part of a draft as a new graph and marks the old one superseded.","A lock lets one publish run at a time, and files are swapped in whole.","release/ontology.trig: full history. release/ontology.ttl: current view.","queries/history.rq lists every version with provenance."],
  i:"Approved triples", o:"ontology.trig + ontology.ttl", files:["ngont/release.py","ngont/graph.py","queries/history.rq"],
@@ -523,9 +523,8 @@ anatomy: {
  review: "SHACL  Conforms: True   (a Step needs text and source_span; cites_code must be in CarcCode)\nEval   precision 0.947  recall 0.902   gate 0.90 → pass\nDraft  + 6 triples  − 0  ~ 0          reviewer: um-policy  ✔ approved",
  provenance: "<graph/SOP-PA-003/v3>  prov:wasDerivedFrom  <s3://sops/approved/SOP-PA-003_v3.pdf> ;\n                       prov:generatedAtTime \"2026-12-09T14:02:11Z\" ;\n                       ngont:status \"current\" .\n<graph/SOP-PA-003/v2>  ngont:status \"superseded\" .",
  claim: "CLM*CLM24118392*1250***22:B:1*Y*A*Y*Y~    ← claim, $1,250, outpatient hospital\nDTP*472*D8*20261214~                      ← date of service\nHI*ABK:M5416~                             ← diagnosis\nSV1*HC:72148*1250*UN*1***1~               ← CPT 72148, MRI lumbar spine\n                                          ← no REF*G1, so no prior authorization number",
- plan: "Task: decide CLM24118392 and cite the rule used.\n1. What does policy require for this service?  → steps_requiring_auth(\"MRI\")\n2. Where would proof of that live?              → columns_for_term(\"prior authorization number\")\n3. Look there for this member and date.         → read-only SQL\n4. Decide with the code the rule names, and cite the rule.",
- call1: "{ \"tool\": \"steps_requiring_auth\", \"arguments\": { \"keyword\": \"MRI\" } }\n// runs queries/auth_steps.rq on the current release; the MCP tool keeps rows whose text contains \"MRI\"",
- call2: "-- columns_for_term(\"prior authorization number\")\n--   → sop:PriorAuthorizationNumber ↔ oracle/UM_AUTH.AUTH_ID\nSELECT AUTH_ID FROM UM_AUTH\n WHERE MEMBER_ID = 'M55102' AND CPT = '72148'\n   AND DATE '2026-12-14' BETWEEN EFF_DT AND EXP_DT;\n-- 0 rows",
+ call1: "{ \"tool\": \"steps_requiring_auth\", \"arguments\": { \"keyword\": \"MRI\" } }\n// runs queries/auth_steps.rq, keeps rows with MRI",
+ call2: "SELECT AUTH_ID FROM UM_AUTH\n WHERE MEMBER_ID = 'M55102' AND CPT = '72148'\n   AND DATE '2026-12-14' BETWEEN EFF_DT AND EXP_DT;\n-- 0 rows",
  decision: "{\n  \"claim\": \"CLM24118392\",\n  \"decision\": \"deny\",\n  \"carc\": \"197\",\n  \"reason\": \"No prior authorization on file for CPT 72148 on 2026-12-14.\",\n  \"cites\": { \"sop\": \"SOP-PA-003 v3 §4\", \"chars\": [8, 70],\n             \"fact\": \"sop:SOP-PA-003-6ea2bec359\",\n             \"release\": \"graph/SOP-PA-003/v3\" }\n}\n// 835:  CLP*CLM24118392*4*1250*0~   CAS*CO*197*1250~",
  after: "When SOP-PA-003 v4 is approved, v3 becomes superseded. The same tool call then answers from v4, while this decision keeps pointing at v3, the version that was current when it was made."
 }
@@ -537,6 +536,12 @@ anatomy: {
   a.scenarios = [
   { id: "auth", line: "sop", name: "Prior auth denial", who: "Claims agent",
     goal: a.goal,
+    lead: "The agent never opens the SOP PDF. It searches the approved facts made from it, then checks the claim against your live data.",
+    looks: [
+      ["What service is this?", "claim", "The claim", "837P, SV1 segment: CPT 72148", "", "Agent reads the claim", "Lumbar MRI", 0],
+      ["What does policy require?", "ont", "Ontology", "Step facts that need auth and mention \"MRI\"", "release/ontology.ttl", "steps_requiring_auth", "Auth needed. If missing, deny with CARC 197", 2],
+      ["Where is an auth recorded?", "ont", "Ontology", "Approved links from terms to columns", "release/ontology.ttl", "columns_for_term", "UM_AUTH.AUTH_ID", 4],
+      ["Does this member have one?", "db", "Claims database", "UM_AUTH, by member, CPT and date", "", "Read-only SQL in your system", "0 rows, so none on file", 5]],
     make: [
       ["Source", "The approved SOP that holds the rule", [["kv", a.source], ["sent", a.sentence, a.marks]]],
       ["Parse", "Docling keeps the heading path for citations", [["code", a.parsed, "markdown", "Docling output · Markdown"]]],
@@ -546,15 +551,23 @@ anatomy: {
       ["Publish", "Triples in a versioned graph", [["trip", a.graph, a.triples], ["code", a.provenance, "turtle", "Provenance · registry graph"]]]],
     use: [
       ["The task", "A claim arrives without an auth number", [["edi", a.claim]]],
-      ["The agent plans", "It breaks the decision into tool calls", [["code", a.plan, "none", "Agent plan"]]],
-      ["Ask the ontology", "An MCP tool runs a fixed SPARQL query", [["code", a.call1, "javascript", "MCP tool call"], ["code", a.query, "sparql", "queries/auth_steps.rq"]]],
+      ["The agent plans", "It turns the claim into questions", [["table", ["Question", "Where it looks"], [["What does policy require for this service?", "Ontology"], ["Where is an auth recorded?", "Ontology"], ["Does this member have one for that date?", "Claims database"]]],
+        ["note", "The claim says CPT 72148. The SOP says MRI. The agent makes that match itself, and searching for 72148 finds nothing. If a search comes back empty, send the claim to a person: no rule found does not mean no rule exists."]]],
+      ["Ask the ontology", "An MCP tool runs a fixed SPARQL query", [["path", "ont", "Ontology", ["release/ontology.ttl", "Step facts", "requires_auth = true", "text contains MRI"]], ["code", a.call1, "javascript", "MCP tool call"], ["code", a.query, "sparql", "queries/auth_steps.rq"]]],
       ["The answer", "One rule, with its exact source", [["table", ["?step", "?text", "?code", "?span"], a.answer]]],
-      ["Check the data", "The mapping says which column to read", [["code", a.call2, "sql", "Mapping lookup, then read-only SQL"]]],
+      ["Find the column", "A second search in the same ontology", [["path", "ont", "Ontology", ["release/ontology.ttl", "approved column links", "prior authorization number"]], ["code", "{ \"tool\": \"columns_for_term\", \"arguments\": { \"term\": \"prior authorization number\" } }\n// → sop:PriorAuthorizationNumber = oracle/UM_AUTH.AUTH_ID", "javascript", "MCP tool call"]]],
+      ["Check the member", "Now it leaves the ontology", [["path", "db", "Claims database", ["Oracle", "UM_AUTH", "member M55102, CPT 72148, 2026-12-14"]], ["code", a.call2, "sql", "Read-only SQL"], ["note", "This lookup runs in your claims system with its own access rules. It is not part of this repo: the ontology holds rules, never member records."]]],
       ["Decide and cite", "Traceable back to the sentence", [["code", a.decision, "javascript", "Agent decision, with citation"], ["note", a.after]]]] },
 
   { id: "filing", line: "wiki", name: "Timely filing limit", who: "Rules engine",
     status: "Planned extension. The sample schema has no filing-limit class yet, and export_rules.py exports prior-auth rules only. This shows how the same pipeline would carry it.",
     goal: "Commercial claim CLM24120877 for an office visit on 2026-03-02 is received on 2026-11-30, 273 days later. The rules engine must decide whether it is late, using the limit in force on the date of service, and say where that limit came from.",
+    lead: "Nothing searches the ontology while a claim is processing. The approved limit is copied into the rules engine at each release, and the engine reads its own table.",
+    looks: [
+      ["What is the approved limit?", "ont", "Ontology", "The commercial filing-limit rule (planned)", "", "Export job, once per release", "180 days, CARC 29, from WIKI-884213 v7", 1],
+      ["When was the service, and when did it arrive?", "claim", "The claim", "837P DTP*472, plus the intake log", "", "Engine reads the claim", "273 days apart", 0],
+      ["Is that too late?", "rule", "Rules engine", "Its own table: timely_filing, commercial", "", "Engine compares", "273 is over 180, so late", 2],
+      ["When did the limit change?", "ont", "Ontology history", "Every version, with its date and source", "release/ontology.trig", "history.rq, only for an audit", "v7 replaced v6, which said 365 days", 3]],
     make: [
       ["Source", "An approved wiki page, not a PDF", [["kv", [["Document", "WIKI-884213 · Timely filing limits by line of business"], ["Version", "v7, approved 2026-01-09, effective 2026-02-01"], ["Arrived as", "Confluence page, fetched by wiki.py"], ["Changed", "Commercial limit lowered from 365 to 180 days"]]],
         ["sent", "Commercial claims must be filed within 180 days of the date of service. Claims received after the limit are denied with CARC 29.", [["Commercial claims must be filed within 180 days of the date of service", "step"], ["CARC 29", "code"]]]]],
@@ -565,13 +578,17 @@ anatomy: {
         ["code", "<graph/WIKI-884213/v7>  ngont:status \"current\" .\n<graph/WIKI-884213/v6>  ngont:status \"superseded\" .", "turtle", "Provenance · registry graph"]]]],
     use: [
       ["The task", "A late claim reaches adjudication", [["table", ["Field", "Value"], [["Claim", "CLM24120877 · commercial · office visit"], ["Date of service", "2026-03-02  (DTP*472)"], ["Received", "2026-11-30  (intake log)"], ["Elapsed", "273 days"]]]]],
-      ["Rules refresh", "Approved limits become rule parameters", [["code", "{ \"rule\": \"timely_filing\", \"lob\": \"commercial\", \"max_days\": 180,\n  \"carc\": \"29\", \"source\": \"WIKI-884213 v7\" }", "javascript", "Proposed rule parameter"]]],
-      ["Evaluate", "The engine applies the current limit", [["code", "elapsed = 2026-11-30 − 2026-03-02 = 273 days\nlimit   = 180 days   (WIKI-884213 v7)\n273 > 180  →  late", "none", "Rule evaluation"]]],
+      ["Rules refresh", "Done at release, before any claim arrives", [["path", "ont", "Ontology", ["release/ontology.ttl", "filing-limit rule", "commercial"]], ["code", "{ \"rule\": \"timely_filing\", \"lob\": \"commercial\", \"max_days\": 180,\n  \"carc\": \"29\", \"source\": \"WIKI-884213 v7\" }", "javascript", "Proposed rule parameter"]]],
+      ["Evaluate", "The engine reads its own table, not the ontology", [["path", "rule", "Rules engine", ["timely_filing", "commercial", "180 days"]], ["code", "elapsed = 2026-11-30 − 2026-03-02 = 273 days\nlimit   = 180 days   (WIKI-884213 v7)\n273 > 180  →  late", "none", "Rule evaluation"]]],
       ["Decide and cite", "The denial names its source", [["code", "{ \"claim\": \"CLM24120877\", \"decision\": \"deny\", \"carc\": \"29\",\n  \"rule\": \"timely_filing\", \"source\": \"WIKI-884213 v7\" }\n// 835:  CLP*CLM24120877*4*480*0~   CAS*CO*29*480~", "javascript", "Engine decision"],
-        ["note", "Under v6 the same claim would have been on time, because the limit was 365 days. The release history shows exactly when the rule changed and who approved it."]]]] },
+        ["note", "Under v6 the same claim would have been on time, because the limit was 365 days. The release history shows when the rule changed and which page version it came from. Who approved it is in your approval workflow."]]]] },
 
   { id: "code", line: "code", name: "Policy vs code", who: "SOP owner",
     goal: "The owner of SOP-PA-003 asks: does our claims code do what the approved procedure says, and does it deny claims for any reason we never wrote down?",
+    lead: "One search answers the question, because SOP steps, code facts and the approved links between them sit in the same file. The code itself is opened only to read the cited lines.",
+    looks: [
+      ["Is each denial rule built, and backed by policy?", "ont", "Ontology", "Step facts, code facts and the links between them", "release/ontology.ttl", "policy_code_gaps", "197 is covered. 16 has no policy", 1],
+      ["What does that code say?", "code", "Code repo", "um-edits @ 3f2a9c1, PriorAuthEdit.java lines 28-33", "samples/code/src/PriorAuthEdit.java", "Open the cited lines", "Denies when the referring NPI is missing", 3]],
     make: [
       ["Source", "Merged code, not a document", [["kv", [["Repo", "um-edits, commit 3f2a9c1"], ["File", "src/PriorAuthEdit.java"], ["Approved by", "The merge to main"]]],
         ["code", "/** SOP-PA-003: no authorization on file means CARC 197. */\npublic Decision requirePriorAuth(Claim claim) {\n    …\n    if (authId == null) {\n        return Decision.deny(\"197\");\n    }\n    return Decision.pay();\n}", "none", "PriorAuthEdit.java, lines 8-21"]]],
@@ -582,14 +599,18 @@ anatomy: {
       ["Publish", "SOP and code in one graph", [["trip", "<https://payer.example/graph/CODE-um-edits/v3f2a9c1>", [["sop:CODE-um-edits-08d4032cdd", "rdf:type", "sop:CodeUnit"], ["sop:CODE-um-edits-08d4032cdd", "sop:cites_code", "\"197\""], ["sop:CODE-um-edits-08d4032cdd", "sop:implements", "sop:SOP-PA-003-6ea2bec359"]]]]]],
     use: [
       ["The question", "Asked in plain words", [["note", "Is every denial rule in the SOP built, and is every denial in the code backed by an SOP?"]]],
-      ["Ask the ontology", "The agent calls one fixed tool", [["code", "{ \"tool\": \"policy_code_gaps\", \"arguments\": {} }\n// runs queries/policy_code_gaps.rq", "javascript", "MCP tool call"]]],
+      ["Ask the ontology", "The agent calls one fixed tool", [["path", "ont", "Ontology", ["release/ontology.ttl", "Step facts + code facts", "approved links between them"]], ["code", "{ \"tool\": \"policy_code_gaps\", \"arguments\": {} }\n// runs queries/policy_code_gaps.rq", "javascript", "MCP tool call"]]],
       ["The answer", "Real output on the sample release", [["table", ["?status", "?code", "?unit"], [["implemented", "197", "PriorAuthEdit.requirePriorAuth"], ["code without policy", "16", "PriorAuthEdit.requireReferringProvider"]]]]],
-      ["Read the lines", "The answer says exactly where to look", [["code", "// Added for a vendor go-live.\npublic Decision requireReferringProvider(Claim claim) {\n    if (claim.referringNpi() == null) {\n        return Decision.deny(\"16\");\n    }", "none", "PriorAuthEdit.java, lines 27-31"]]],
+      ["Read the lines", "The answer says exactly where to look", [["path", "code", "Code repo", ["um-edits @ 3f2a9c1", "src/PriorAuthEdit.java", "lines 28-33"]], ["code", "// Added for a vendor go-live.\npublic Decision requireReferringProvider(Claim claim) {\n    if (claim.referringNpi() == null) {\n        return Decision.deny(\"16\");\n    }", "none", "PriorAuthEdit.java, lines 27-31"]]],
       ["Decide", "A person closes the gap", [["kv", [["Keep the rule", "Write it into an SOP and approve it"], ["Drop the rule", "Remove the code; the next merge clears the gap"]]]]],
       ["Stay in sync", "Links expire when either side changes", [["table", ["Change", "What happens"], [["Comment or layout edited", "Link stays"], ["Code logic edited", "Link returns to review"], ["SOP step reworded", "Link returns to review"]]], ["note", "An approved link records that someone agreed the code implements the step. It does not prove the code is free of bugs."]]]] },
 
   { id: "impact", line: "db", name: "Schema change impact", who: "Analyst",
     goal: "A DBA wants to widen UM_AUTH.AUTH_STATUS_CD and has added AUTH_EXPIRY_DT. Before the change ships, an analyst asks: which approved procedures depend on these columns, and who has to review the change?",
+    lead: "Both searches use the ontology. The database itself is not searched, because its columns were already scanned the night before.",
+    looks: [
+      ["Which SOP steps depend on these columns?", "ont", "Ontology", "Approved links from terms to columns, and the steps that mention them", "release/ontology.ttl", "lineage.rq", "AUTH_ID: SOP-PA-003. AUTH_EXPIRY_DT: none yet", 1],
+      ["Which code uses them?", "ont", "Ontology", "Code facts, following calls", "release/ontology.ttl", "code_using_column", "2 functions use AUTH_EXPIRY_DT", 3]],
     make: [
       ["Source", "A nightly read-only scan of the database", [["kv", [["Database", "Oracle · schema UM"], ["Account", "Read-only; credentials from .env in dev, never in the ontology"], ["Read", "Table and column metadata, plus code lists. No member or claim rows"]]],
         ["code", "--- snapshots/oracle.prev.txt\n+++ snapshots/oracle.txt\n+  AUTH_EXPIRY_DT            DATE\n-  AUTH_STATUS_CD            CHAR(1)\n+  AUTH_STATUS_CD            VARCHAR2(2)", "diff", "SchemaCrawler snapshot diff"]]],
@@ -599,9 +620,9 @@ anatomy: {
         ["code", "{ \"eventType\": \"COMPLETE\",\n  \"outputs\": [{ \"namespace\": \"ontology://ng-ont\", \"name\": \"sop\",\n    \"facets\": { \"columnLineage\": { \"fields\": {\n      \"AuthExpirationDate\": { \"inputFields\": [\n        { \"name\": \"UM_AUTH\", \"field\": \"AUTH_EXPIRY_DT\" }] } } } } }] }", "javascript", "OpenLineage event"]]]],
     use: [
       ["The question", "Asked before the change ships", [["note", "Which approved SOP steps mention a term that maps to a UM_AUTH column, and which SOPs are they in?"]]],
-      ["Ask the ontology", "The lineage query joins terms, columns and steps", [["code", "PREFIX sop:  <https://payer.example/sop/>\nPREFIX skos: <http://www.w3.org/2004/02/skos/core#>\nSELECT ?step ?term ?column WHERE {\n  ?term skos:exactMatch|skos:closeMatch ?column .\n  OPTIONAL { ?step sop:mentions ?term }\n}\nORDER BY ?column", "sparql", "queries/lineage.rq"]]],
+      ["Ask the ontology", "The lineage query joins terms, columns and steps", [["path", "ont", "Ontology", ["release/ontology.ttl", "approved column links", "steps that mention the term"]], ["code", "PREFIX sop:  <https://payer.example/sop/>\nPREFIX skos: <http://www.w3.org/2004/02/skos/core#>\nSELECT ?step ?term ?column WHERE {\n  ?term skos:exactMatch|skos:closeMatch ?column .\n  OPTIONAL { ?step sop:mentions ?term }\n}\nORDER BY ?column", "sparql", "queries/lineage.rq"]]],
       ["The answer", "Real output of the query on the sample release", [["table", ["?step", "?term", "?column"], [["(none yet)", "sop:AuthExpirationDate", "UM_AUTH.AUTH_EXPIRY_DT"], ["sop:SOP-PA-003-6ea2bec359", "sop:PriorAuthorizationNumber", "UM_AUTH.AUTH_ID"]]]]],
-      ["Act on it", "The answer becomes a review decision", [["code", "AUTH_STATUS_CD   no term maps to it      → no SOP dependency, and no parsed code uses it\nAUTH_EXPIRY_DT   mapped, no step uses it → used by expiring_auths and send_expiry_letters\nAUTH_ID          unchanged               → SOP-PA-003 v3 §4 keeps working\n\nReviewers: data-steward (mapping), um-policy (no SOP covers the letters)\nCode checked: um-edits @ 3f2a9c1 only. Other repos and reports are not covered.", "none", "Impact report"],
+      ["Act on it", "One more search for code, then a decision", [["path", "ont", "Ontology", ["release/ontology.ttl", "code facts", "uses UM_AUTH columns"]], ["code", "AUTH_STATUS_CD   no term maps to it      → no SOP dependency, and no parsed code uses it\nAUTH_EXPIRY_DT   mapped, no step uses it → used by expiring_auths and send_expiry_letters\nAUTH_ID          unchanged               → SOP-PA-003 v3 §4 keeps working\n\nReviewers: data-steward (mapping), um-policy (no SOP covers the letters)\nCode checked: um-edits @ 3f2a9c1 only. Other repos and reports are not covered.", "none", "Impact report"],
         ["note", "The same answer shows up as column lineage in any OpenLineage catalog, so the DBA sees it next to the table."]]]] }
   ];
 })(window.NGONT_DATA);
