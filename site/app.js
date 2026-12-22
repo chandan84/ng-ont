@@ -209,7 +209,7 @@ const LAYOUT = {
 };
 const TIER_COLS = { 1: [0, 0], 2: [1, 1], 3: [2, 2], 4: [3, 4], 5: [4, 4], 6: [3, 3], 7: [2, 2], 8: [0, 1] };
 const bandOf = t => (t <= 4 ? "top" : "bot");
-let POS = {}, EDGES = [], SEGS = {}, MEASURE_FONT = '700 14.5px Overpass, system-ui, sans-serif';
+let POS = {}, EDGES = [], SEGS = {}, MEASURE_FONT = '600 13px Inter, system-ui, sans-serif', ST_W = 150;
 
 function computePositions() {
   const ctx = document.createElement("canvas").getContext("2d");
@@ -224,8 +224,8 @@ function computePositions() {
       lay = [col, used[key]];
     }
     const band = bandOf(c.t), dir = band === "top" ? 1 : -1;
-    const w = clamp(Math.ceil(ctx.measureText(c.n).width) + 32, 116, 178);
-    POS[c.id] = { id: c.id, c: lay[0], r: lay[1], band, dir, w,
+    const w = ST_W, tw = ctx.measureText(c.n).width, fs = Math.max(10.5, Math.min(13, 13 * (w - 30) / tw));
+    POS[c.id] = { id: c.id, c: lay[0], r: lay[1], band, dir, w, fs,
       x: G.LEFT + lay[0] * G.CW + G.CW / 2, y: (band === "top" ? G.TOP0 : G.BOT0) + lay[1] * G.P };
   });
 }
@@ -366,7 +366,7 @@ function buildMap() {
       (ic ? '<rect class="ring2" x="' + (-w / 2 - 4) + '" y="' + (-H / 2 - 4) + '" width="' + (w + 8) + '" height="' + (H + 8) + '" rx="19"/>' : "") +
       '<rect class="pulse" x="' + (-w / 2) + '" y="' + (-H / 2) + '" width="' + w + '" height="' + H + '" rx="15"/>' +
       '<rect class="body" x="' + (-w / 2) + '" y="' + (-H / 2) + '" width="' + w + '" height="' + H + '" rx="15"/>' +
-      '<text class="lbl" x="0" y="0" text-anchor="middle" dominant-baseline="central">' + esc(c.n) + "</text>" +
+      '<text class="lbl" x="0" y="0" text-anchor="middle" dominant-baseline="central" style="font-size:' + p.fs.toFixed(1) + 'px">' + esc(c.n) + "</text>" +
       tr.map((k, i) => '<circle cx="' + (-w / 2 + 17 + i * 13) + '" cy="' + (H / 2) + '" r="4.8" fill="' + TRACK_UI[k].color + '" stroke="#0c0c0d" stroke-width="1.3"/>').join("") +
       (c.tag ? '<g transform="translate(' + cx + " " + (-H / 2 - 8) + ')"><rect class="chipbg" width="' + chipW + '" height="15" rx="3"/><text class="chiptx" x="' + (chipW / 2) + '" y="8" text-anchor="middle" dominant-baseline="central">' + c.tag + "</text></g>" : "") +
       "</g>";
@@ -384,19 +384,13 @@ function buildMap() {
 /* line segments, drawn in the three line colors; the active line sits on top at full strength */
 function renderLines() {
   const g = $("#gLines"); if (!g) return;
-  const act = S.track, order = TRACKS.filter(k => k !== act).concat(act ? [act] : []);
+  const act = S.track;
   let h = "";
-  order.forEach(k => {
-    SEGS[k].forEach((s, i) => {
-      if (!s) return;
-      let cw, fw, co, fo;
-      if (!act) { cw = 6.5; fw = 4.2; co = .1; fo = .5; }
-      else if (k !== act) { cw = 5; fw = 3; co = .06; fo = .22; }
-      else if (i < S.step) { cw = 10.5; fw = 7.5; co = 1; fo = 1; }
-      else { cw = 10.5; fw = 7.5; co = .22; fo = .36; }
-      h += '<path class="ln-case" d="' + s.d + '" stroke-width="' + cw + '" opacity="' + co + '"/>' +
-           '<path class="ln-fill" d="' + s.d + '" stroke="' + TRACK_UI[k].color + '" stroke-width="' + fw + '" opacity="' + fo + '"/>';
-    });
+  if (act) SEGS[act].forEach((sg, i) => {
+    if (!sg || i >= S.step) return;
+    const fresh = i === S.step - 1 ? " fresh" : "";
+    h += '<path class="ln-case' + fresh + '" pathLength="1" d="' + sg.d + '" stroke-width="7"/>' +
+         '<path class="ln-fill' + fresh + '" pathLength="1" d="' + sg.d + '" stroke="' + TRACK_UI[act].color + '" stroke-width="4.5"/>';
   });
   g.innerHTML = h;
 }
@@ -646,7 +640,7 @@ function introHTML() {
   const newN = D.components.filter(c => c.tag === "new").length, upN = D.components.filter(c => c.tag === "upgraded").length;
   return '<div class="ip"><span class="micro">How to read this map</span><h2 class="disp">Follow one SOP from approval to answer</h2>' +
     '<ul class="howto"><li>Each station is a component. Select one to see what it is, how to use it and its code.</li>' +
-    "<li>Grey rails show data moving between components. Dashed rails are feedback loops.</li>" +
+    "<li>Connectors stay hidden until you ride a line. Press Play and each one draws in as the token passes, so only the path in use is on screen.</li>" +
     "<li>The three colored lines are guided rides. A token travels the line and shows what each step passes along.</li>" +
     "<li>A station with a double ring sits on more than one line. Colored dots under a station name its lines.</li>" +
     "<li>The top band builds the ontology (tiers 1 to 4). The bottom band checks, reviews, publishes and uses it (tiers 5 to 8).</li></ul>" +
