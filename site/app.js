@@ -151,7 +151,7 @@ const S = {
   track: null, step: 0, playing: false,
   repoFile: FILES["README.md"] ? "README.md" : Object.keys(FILES)[0], repoClosed: new Set(),
   glossQ: "", glossGroup: "All", glossFocus: null, upArea: "All",
-  an: { stage: 0, playing: false },
+  an: { stage: 0, playing: false, sc: 0 },
   zoom: { k: 1, x: 0, y: 0, user: false }, sheet: false
 };
 
@@ -861,23 +861,10 @@ function renderFormats() {
 
 /* ---- anatomy: exploded view ---- */
 let anTimer = 0;
-const AN_PARTS = [
-  ["Source", "The approved SOP that holds the rule", 1],
-  ["Parse", "Docling keeps the heading path for citations", 1],
-  ["Extract", "LangExtract marks each fact with its character span", 1],
-  ["Link", "The term is matched to the column that stores it", 1],
-  ["Check and approve", "Shapes, the gold set, then a person signs off", 1],
-  ["Publish", "Triples in a versioned graph, with provenance", 1],
-  ["The task", "A claim arrives without a prior authorization number", 2],
-  ["The agent plans", "It breaks the decision into tool calls", 2],
-  ["Ask the ontology", "An MCP tool runs a fixed SPARQL query", 2],
-  ["The answer", "One rule, with the exact source it came from", 2],
-  ["Check the data", "The mapping tells it which column to read", 2],
-  ["Decide and cite", "A decision anyone can trace back to the sentence", 2]];
+let AN_PARTS = [];
 const kvHTML = rows => '<dl class="kv">' + rows.map(r => "<dt>" + esc(r[0]) + "</dt><dd>" + A(r[1]) + "</dd>").join("") + "</dl>";
-function sentenceHTML() {
-  const a = D.anatomy, s = a.sentence;
-  const ms = a.marks.map(m => ({ t: m[0], c: m[1], at: s.indexOf(m[0]) })).filter(m => m.at >= 0).sort((x, y) => x.at - y.at);
+function sentenceHTML(s, marks) {
+  const ms = marks.map(m => ({ t: m[0], c: m[1], at: s.indexOf(m[0]) })).filter(m => m.at >= 0).sort((x, y) => x.at - y.at);
   let pos = 0, h = "", list = "";
   ms.forEach((m, k) => {
     if (m.at < pos) return;
@@ -888,8 +875,8 @@ function sentenceHTML() {
   });
   return '<p class="sent">' + h + A(s.slice(pos)) + '</p><div class="mklist">' + list + "</div>";
 }
-function tripleHTML() {
-  const a = D.anatomy, pillV = v => /^"/.test(v) || /^(true|false)$/.test(v) ? "lit" : "v";
+function tripleHTML(graph, triples) {
+  const a = { graph, triples }, pillV = v => /^"/.test(v) || /^(true|false|\d+)$/.test(v) ? "lit" : "v";
   return '<div class="gbox"><span class="gtab">graph ' + esc(a.graph) + "</span>" +
     a.triples.map((t, i) => '<div class="trip" style="--i:' + i + '"><span class="pill s">' + esc(t[0]) + '</span><span class="sep" aria-hidden="true">→</span><span class="pill p">' + esc(t[1]) + '</span><span class="sep" aria-hidden="true">→</span><span class="pill ' + pillV(t[2]) + '">' + esc(t[2]) + "</span></div>").join("") + "</div>";
 }
@@ -898,19 +885,31 @@ function answerHTML() {
   return '<div class="tbl-wrap"><table class="t"><thead><tr>' + (vars.length ? vars.map(v => "<th>" + esc(v) + "</th>").join("") : a.answer[0].map((_, i) => "<th>col " + (i + 1) + "</th>").join("")) + "</tr></thead><tbody>" +
     a.answer.map(r => "<tr>" + r.map((c, i) => '<td class="' + (i === 0 ? "mono" : "") + '" style="' + (i === 0 ? "font-size:12.5px;overflow-wrap:anywhere" : "") + '">' + esc(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>";
 }
+function anBlock(b) {
+  if (b[0] === "kv") return kvHTML(b[1]);
+  if (b[0] === "sent") return sentenceHTML(b[1], b[2]);
+  if (b[0] === "code") return codeBlock(b[1], b[2], { label: b[3] });
+  if (b[0] === "trip") return tripleHTML(b[1], b[2]);
+  if (b[0] === "note") return '<p class="an-after">' + A(b[1]) + "</p>";
+  const head = b[0] === "edi" ? ["EDI 837P segment", "What it says"] : b[1];
+  const rows = b[0] === "edi" ? b[1].split("\n").map(l => { const k = l.indexOf("← "), seg = l.slice(0, k).trim(); return [seg || "REF*G1 … missing", l.slice(k + 2), !seg]; }) : b[2];
+  return '<div class="tbl-wrap"><table class="t an-t"><thead><tr>' + head.map(h => "<th>" + esc(h) + "</th>").join("") + "</tr></thead><tbody>" +
+    rows.map(r => "<tr" + (r[2] === true ? ' class="miss"' : "") + ">" + r.slice(0, head.length).map((c, i) => "<td" + (i === 0 ? ' class="mono"' : "") + ">" + (i === 0 ? esc(c) : A(c)) + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>";
+}
 function renderAnatomy() {
-  const a = D.anatomy, st = S.an.stage;
-  const bodies = [kvHTML(a.source) + sentenceHTML(), codeBlock(a.parsed, "markdown", { label: "Docling output · Markdown" }), kvHTML(a.extract_meta) + codeBlock(a.extraction, "json", { label: "Extracted facts · JSON" }),
-    codeBlock(a.mapping, "none", { label: "mappings/claims.sssom.tsv" }), codeBlock(a.review, "none", { label: "Gate results" }), tripleHTML() + codeBlock(a.provenance, "turtle", { label: "Provenance · registry graph" }),
-    '<div class="tbl-wrap"><table class="t edi"><thead><tr><th>EDI 837P segment</th><th>What it says</th></tr></thead><tbody>' + a.claim.split("\n").map(l => { const k = l.indexOf("← "); const seg = l.slice(0, k).trim(), m = l.slice(k + 2); return '<tr' + (seg ? "" : ' class="miss"') + '><td class="mono">' + (seg ? esc(seg) : "REF*G1 … missing") + "</td><td>" + A(m) + "</td></tr>"; }).join("") + "</tbody></table></div>", codeBlock(a.plan, "none", { label: "Agent plan" }), codeBlock(a.call1, "javascript", { label: "MCP tool call" }) + codeBlock(a.query, "sparql", { label: "queries/auth_steps.rq · SPARQL" }), answerHTML(),
-    codeBlock(a.call2, "sql", { label: "Mapping lookup, then read-only SQL" }), codeBlock(a.decision, "javascript", { label: "Agent decision, with citation" }) + '<p class="an-after">' + A(a.after) + "</p>"];
-  const ACTS = { 1: ["Part one", "Make the fact", "From an approved sentence to a reviewed, versioned triple."], 2: ["Part two", "Use the fact", "A claims agent decides a real claim with it, and cites it."] };
+  const SC = D.anatomy.scenarios, sc = SC[S.an.sc] || SC[0], st = S.an.stage, m = sc.make.length;
+  AN_PARTS = sc.make.map(p => [p[0], p[1], 1, p[2]]).concat(sc.use.map(p => [p[0], p[1], 2, p[2]]));
+  const n = AN_PARTS.length;
+  const part = (p, i) => '<article class="part' + (i < st ? " on" : "") + (i === st - 1 ? " cur" : "") + '" data-part="' + i + '"><div class="callout" aria-hidden="true">' + (i + 1) + '</div><div class="pbox"><div class="phead"><h3 class="disp">' + esc(p[0]) + '</h3><span class="pdesc">' + esc(p[1]) + '</span></div><div class="pcont">' + p[3].map(anBlock).join("") + "</div></div></article>";
+  const col = (k, t, sub, f, e) => '<section class="an-col"><div class="act"><span class="micro">' + k + "</span><h3>" + t + "</h3><p>" + sub + '</p></div><div class="fig"><div class="axis" aria-hidden="true"></div>' + AN_PARTS.slice(f, e).map((p, j) => part(p, f + j)).join("") + "</div></section>";
+  const u = TRACK_UI[sc.line];
   $("#view-anatomy").innerHTML = '<div class="pg"><div class="tile"><div class="tilehead"><h2 class="disp">Anatomy of a fact</h2><span class="sp"></span>' +
-    '<div class="an-ctl"><span class="count mono" aria-live="polite">' + pad2(st) + " <em>/ " + pad2(AN_PARTS.length) + '</em></span><button type="button" class="btn pri" data-an="play">' + (S.an.playing ? "Pause" : st >= AN_PARTS.length ? "Replay ↗" : "Play ↗") + '</button><button type="button" class="btn" data-an="step"' + (st >= AN_PARTS.length ? " disabled" : "") + '>Next part</button><button type="button" class="btn ghost" data-an="reset">Reset</button></div></div>' +
-    '<div class="an-goal"><span class="micro">The objective</span><p>' + A(a.goal) + '</p><div class="an-acts"><div><b>Part one · Make the fact</b><span>Steps 1–6: ingestion, linking, checks, release</span></div><div><b>Part two · Use the fact</b><span>Steps 7–12: the agent, its tools, the decision</span></div></div></div>' +
-    '<div class="fig"><div class="axis" aria-hidden="true"></div>' +
-    AN_PARTS.map((p, i) => (i === 0 || AN_PARTS[i - 1][2] !== p[2] ? '<div class="act"><span class="micro">' + ACTS[p[2]][0] + '</span><h3>' + ACTS[p[2]][1] + '</h3><p>' + ACTS[p[2]][2] + "</p></div>" : "") + '<article class="part' + (i < st ? " on" : "") + (i === st - 1 ? " cur" : "") + '" data-part="' + i + '"><div class="callout" aria-hidden="true">' + (i + 1) + '</div><div class="pbox"><div class="phead"><h3 class="disp">' + p[0] + '</h3><span class="pdesc">' + p[1] + '</span></div><div class="pcont">' + bodies[i] + "</div></div></article>").join("") +
-    '<div class="fig-cap"><span>One sentence, from approval to a cited decision: ' + AN_PARTS.length + ' steps</span></div></div></div></div>';
+    '<div class="an-ctl"><span class="count mono" aria-live="polite">' + pad2(st) + " <em>/ " + pad2(n) + '</em></span><button type="button" class="btn pri" data-an="play">' + (S.an.playing ? "Pause" : st >= n ? "Replay ↗" : "Play ↗") + '</button><button type="button" class="btn" data-an="step"' + (st >= n ? " disabled" : "") + '>Next step</button><button type="button" class="btn ghost" data-an="reset">Reset</button></div></div>' +
+    '<div class="an-tabs" role="tablist" aria-label="Scenarios">' + SC.map((x, i) => { const t = TRACK_UI[x.line]; return '<button type="button" role="tab" data-ansc="' + i + '" aria-selected="' + (x === sc) + '"><span class="pip ' + t.cls + '">' + t.letter + '</span><span class="tx"><b>' + esc(x.name) + "</b><small>" + esc(x.who) + " · " + (x.make.length + x.use.length) + " steps</small></span></button>"; }).join("") + "</div>" +
+    '<div class="an-goal"><span class="micro">The objective · line ' + u.letter + " · " + esc(trackName(sc.line)) + "</span><p>" + A(sc.goal) + "</p></div>" +
+    '<div class="an-cols">' + col("Part one · steps 1–" + m, "Make the fact", "Ingestion, linking, checks and release.", 0, m) +
+      col("Part two · steps " + (m + 1) + "–" + n, "Use the fact", esc(sc.who) + " puts the fact to work, and cites it.", m, n) + "</div>" +
+    '<div class="fig-cap"><span>Press Play to fill both columns in order, or pick another scenario above.</span></div></div></div>';
 }
 function anSet(stage, scroll) {
   S.an.stage = clamp(stage, 0, AN_PARTS.length);
@@ -1080,6 +1079,7 @@ function initEvents() {
     if ((b = q("[data-codefile]"))) { S.codeFile = b.dataset.codefile; renderInspector(); return; }
     if ((b = q("[data-area]"))) { S.upArea = b.dataset.area; renderUpgrades(); return; }
     if ((b = q("[data-group]"))) { S.glossGroup = b.dataset.group; renderGlossary(); return; }
+    if ((b = q("[data-ansc]"))) { stopAnatomy(); S.an.sc = +b.dataset.ansc; S.an.stage = 0; renderAnatomy(); return; }
     if ((b = q("[data-an]"))) {
       const a = b.dataset.an;
       if (a === "play") anPlay(); else if (a === "step") { stopAnatomy(); anSet(S.an.stage + 1, true); } else { stopAnatomy(); anSet(0); }
