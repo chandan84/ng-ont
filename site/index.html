@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NG-ONT · SOP to ontology explorer</title>
 <meta name="claude:search" content="Interactive architecture explorer for NG-ONT, a pipeline that turns approved SOP documents and database schemas into a reviewed, versioned Turtle ontology. The system is drawn as a transit map: click a station to see what the component is, how to use it and its code, or ride one of three lines (SOP approved, nightly database scan, prompt tuning). Also includes the design choices table, a parser-by-format table, an exploded view of how one sentence becomes a queryable fact, the project repo and a glossary with acronym pop-ups.">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="./logo.svg?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -778,6 +778,7 @@ body.allconn #gRails .rail.dim{opacity:.15}
 .an-after{margin:12px 0 0;font-size:14px;color:var(--ink2);border-top:1px solid var(--rule);padding-top:10px}
 .t.edi td.mono{font:500 13px var(--mono);white-space:nowrap}.t.edi tr.miss td{color:#a33a2a;font-weight:600}
 @media (max-width:720px){.an-acts{grid-template-columns:1fr}.an-acts div+div{padding-left:0;border-left:0}.act{margin-left:0}}
+.brand .logo{display:block;width:34px;height:34px;border-radius:9px;box-shadow:0 1px 2px rgba(17,18,19,.12)}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
@@ -812,7 +813,7 @@ body.allconn #gRails .rail.dim{opacity:.15}
 <div class="frame">
   <header class="top tile">
     <a class="brand" href="#home" aria-label="NG-ONT, overview">
-      <svg width="40" height="18" viewBox="0 0 40 18" aria-hidden="true"><path d="M2 12h12l6-8h18" fill="none" stroke="#0c0c0d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 12h12l6-8h18" fill="none" stroke="#F2B705" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="12" r="3.2" fill="#fff" stroke="#0c0c0d" stroke-width="2"/><circle cx="34" cy="4" r="3.2" fill="#fff" stroke="#0c0c0d" stroke-width="2"/></svg>
+      <img class="logo" src="./logo.svg?v=1" width="34" height="34" alt="">
       <span class="disp">NG-ONT</span><span class="micro">SOP to ontology</span>
     </a>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Views"></nav>
