@@ -1,10 +1,7 @@
 """Code unit <-> SOP step links. Proposed by evidence, approved by a person, dropped when either end changes."""
-import csv
-from pathlib import Path
-
 from pyoxigraph import Literal, NamedNode, Quad, Store
 
-from ngont.align import read_sssom
+from ngont.align import to_tsv
 from ngont.config import settings
 from ngont.graph import RDF_TYPE, sop
 from ngont.release import _set_status, current_triples
@@ -48,14 +45,8 @@ def propose(store: Store, min_conf: float = 0.5) -> list[dict]:
     return sorted(rows, key=lambda r: (-r["confidence"], r["subject_id"]))
 
 
-def write(rows: list[dict], path: str | Path) -> None:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="") as f:
-        f.write("# Approved links: this code implements this SOP step. logic_hash = the code that was reviewed.\n")
-        w = csv.DictWriter(f, fieldnames=COLUMNS, delimiter="\t", lineterminator="\n")
-        w.writeheader()
-        w.writerows(rows)
+def tsv(rows: list[dict]) -> str:
+    return to_tsv(rows, COLUMNS, "# Approved links: this code implements this SOP step. logic_hash = the code that was reviewed.\n")
 
 
 def apply(store: Store, rows: list[dict]) -> list[dict]:
@@ -77,6 +68,3 @@ def apply(store: Store, rows: list[dict]) -> list[dict]:
     _set_status(store, g, "current")
     return stale
 
-
-def read(path: str | Path) -> list[dict]:
-    return read_sssom(path) if Path(path).exists() else []

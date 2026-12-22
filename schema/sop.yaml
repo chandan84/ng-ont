@@ -32,9 +32,22 @@ classes:
       cites_code: {range: CarcCode, multivalued: true}
       performed_by: {range: Role}
       mentions: {range: Term, multivalued: true}
+      applies_to: {range: uriorcurie, multivalued: true, description: "Reviewed procedure codes this step covers, e.g. code/cpt/72148"}
       source_span:
         required: true
         description: Doc, version, section and character range, e.g. "SOP-PA-003 v3 §4 Procedure chars 8-70"
+
+  FilingLimit:
+    description: How long after the date of service a claim may arrive, for one line of business.
+    attributes:
+      id: {identifier: true}
+      text: {required: true}
+      lob: {required: true, description: "Line of business"}
+      max_days: {range: integer, required: true, minimum_value: 1}
+      counted_from: {required: true}
+      effective_from: {range: date, required: true, description: "First date of service this limit applies to"}
+      cites_code: {range: CarcCode, multivalued: true}
+      source_span: {required: true}
 
   Term:
     description: A business term that names a data field; linked to database columns via SSSOM.
@@ -73,5 +86,7 @@ enums:
     permissible_values:
       "16":
         description: Claim/service lacks information or has submission/billing error(s).
+      "29":
+        description: The time limit for filing has expired.
       "197":
         description: Precertification/authorization/notification/pre-treatment absent.

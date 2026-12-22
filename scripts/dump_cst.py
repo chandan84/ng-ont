@@ -36,14 +36,19 @@ def main() -> None:
     a = ap.parse_args()
     Path(a.out).mkdir(parents=True, exist_ok=True)
     for f in map(Path, a.files):
-        lang = LANGS[f.suffix]
         src = f.read_bytes()
-        tree = Parser(Language(importlib.import_module(f"tree_sitter_{lang}").language())).parse(src)
+        if f.suffix == ".sql":                       # SQLGlot parses these later, so the text is passed on whole
+            lang, text = "sql", src.decode("utf-8", "replace")
+            root = {"type": "source_file", "span": [0, len(src)], "lines": [1, text.count("\n") + 1], "text": text}
+        else:
+            lang = LANGS[f.suffix]
+            parser = Parser(Language(importlib.import_module(f"tree_sitter_{lang}").language()))
+            root = node(parser.parse(src).root_node, src)
         rel = f.resolve().relative_to(Path(a.root).resolve()).as_posix()
         out = Path(a.out) / (rel.replace("/", "__") + ".cst.json")
         out.write_text(json.dumps({"repo": a.repo, "commit": a.commit, "path": rel, "language": lang,
                                    "sql_dialect": a.sql_dialect, "database": a.database,
-                                   "root": node(tree.root_node, src)}, separators=(",", ":")) + "\n")
+                                   "root": root}, separators=(",", ":")) + "\n")
         print(out)
 
 

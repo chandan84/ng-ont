@@ -10,14 +10,15 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ngont.config import ROOT, settings
+from ngont.config import ROOT
+from ngont.release import file_or_sample
 
 
 def bundle(out_dir: str | Path = ROOT / "out" / "unity-ontology", domain: str = "claims-operations") -> Path:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     shutil.copy(ROOT / "schema" / "sop.owl.ttl", out / "schema.owl.ttl")
-    shutil.copy(settings.release_dir / "ontology.ttl", out / "facts.ttl")
+    (out / "facts.ttl").write_bytes(file_or_sample("ontology.ttl"))
     (out / "manifest.json").write_text(json.dumps({
         "domain": domain,
         "files": [{"path": "schema.owl.ttl", "format": "text/turtle", "role": "schema"},

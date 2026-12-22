@@ -17,13 +17,14 @@ const D = window.NGONT_DATA;
 const FILES = window.NGONT_FILES || {};
 const COMP = Object.fromEntries(D.components.map(c => [c.id, c]));
 const TIER = Object.fromEntries(D.tiers.map(t => [t.k, t]));
-const SHORT = { sop: "SOP file", db: "Database", wiki: "Wiki", codes: "Code sets", sheet: "Sheet", code: "Code", tune: "Tuning" };
-const TRACKS = ["sop", "db", "wiki", "codes", "sheet", "code", "tune"].filter(k => D.tracks[k]);
+const SHORT = { sop: "SOP file", db: "Columns", wiki: "Wiki", codes: "Codes", sheet: "Sheet", code: "Code", drift: "Changes", tune: "Tuning" };
+const TRACKS = ["sop", "db", "wiki", "codes", "sheet", "code", "drift", "tune"].filter(k => D.tracks[k]);
 const TRACK_UI = {
   sop:  { letter: "A", cls: "la", color: "#F2B705", on: "#0c0c0d" },
   db:   { letter: "B", cls: "lb", color: "#1F4FB8", on: "#ffffff" },
   tune: { letter: "C", cls: "lc", color: "#8A2F3B", on: "#ffffff" },
   code: { letter: "G", cls: "lg", color: "#A8327D", on: "#ffffff" },
+  drift:{ letter: "H", cls: "lh", color: "#4B5563", on: "#ffffff" },
   wiki: { letter: "D", cls: "ld", color: "#1F7A6B", on: "#ffffff" },
   codes:{ letter: "E", cls: "le", color: "#6A4FA3", on: "#ffffff" },
   sheet:{ letter: "F", cls: "lf", color: "#C0561B", on: "#ffffff" }
@@ -648,7 +649,7 @@ function introHTML() {
   const newN = D.components.filter(c => c.tag === "new").length, upN = D.components.filter(c => c.tag === "upgraded").length;
   return '<div class="ip"><span class="micro">How to read this map</span><h2 class="disp">Follow one SOP from approval to answer</h2>' +
     '<ul class="howto"><li>Each station is a component. Select one to see what it is, how to use it and its code.</li>' +
-    "<li>Connectors stay hidden until you ride a line. Each one draws in as the token passes.</li><li>Every source has its own line: A SOP files, B databases, D wiki pages, E code sets, F spreadsheets, G source code. Line C is the prompt-tuning feedback loop.</li><li>Turn on All connections to see every link at once, then select a station to isolate its own links.</li>" +
+    "<li>Connectors stay hidden until you ride a line. Each one draws in as the token passes.</li><li>Every source has its own line: A SOP files, B databases, D wiki pages, E code sets, F spreadsheets, G source code. Line H shows what a database change affects. Line C is the prompt-tuning feedback loop.</li><li>Turn on All connections to see every link at once, then select a station to isolate its own links.</li>" +
     "<li>The colored lines are guided rides. A token travels the line and shows what each step passes along.</li>" +
     "<li>A station with a double ring sits on more than one line. Colored dots under a station name its lines.</li>" +
     "<li>The top band builds the ontology (tiers 1 to 4). The bottom band checks, reviews, publishes and uses it (tiers 5 to 8).</li></ul>" +
@@ -754,7 +755,7 @@ function closeSheet() { if (!S.sheet) return; S.sheet = false; applySheet(); }
    7  Views
    ============================================================ */
 /* ---- upgrades ---- */
-const UP_COMP = [[/GEPA/, "gepa"], [/OntoAligner/, "align"], [/OpenLineage/, "lineage"], [/Unity/, "unity"], [/MCP/, "agents"], [/docling/i, "docling"], [/cache/i, "cache"], [/CST/, "code-tree"], [/SQLGlot/, "code-lift"], [/SOP-to-code/, "gaps"], [/publisher/, "release"]];
+const UP_COMP = [[/GEPA/, "gepa"], [/OntoAligner/, "align"], [/OpenLineage/, "lineage"], [/Unity/, "unity"], [/MCP/, "agents"], [/docling/i, "docling"], [/cache/i, "cache"], [/CST/, "code-tree"], [/SQLGlot/, "code-lift"], [/SOP-to-code/, "gaps"], [/bucket/, "release"], [/Procedure codes/, "agents"], [/Approver/, "release"]];
 function lvl(v) { return { High: 3, Medium: 2, Low: 1 }[v] || 0; }
 
 /* ============================================================
@@ -829,7 +830,7 @@ function renderHome() {
   '<tr><td class="none">No SOP covers this</td><td class="mono">16</td><td class="mono">requireReferringProvider<small>lines 28–33</small></td><td><span class="res no">Code without policy</span></td></tr></tbody></table></div>' +
   '<div class="hgap-f"><p>Real output of <code>policy_code_gaps.rq</code> on the sample release.</p><div class="hh-cta"><button type="button" class="cta ghost" data-ride="code"><span class="pip lg">G</span>Follow a code merge</button><button type="button" class="cta link" data-scen="code">See the worked example</button><button type="button" class="cta link" data-tree-open>Explore the syntax tree</button></div></div></div></section>' +
   '<section class="hsec"><div class="hsec-h"><span class="micro">Guided rides</span><h2>A line for every source</h2><p>Each line is a narrated walkthrough. A token travels stop to stop and shows exactly what is passed along, with real inputs and code.</p></div>' +
-  '<div class="hjs">' + rides + '<article class="hj rv hj-all"><h3>Every connection</h3><p>See all links on one map, then select a station to isolate its own.</p><button type="button" class="hj-go" data-all-open>Open the full map <span aria-hidden="true">→</span></button></article></div></section>' +
+  '<div class="hjs">' + rides + '</div><p class="hj-more">Want to see every link at once? <button type="button" class="hj-go" data-all-open>Open the full map <span aria-hidden="true">→</span></button></p></section>' +
   '<section class="hq"><blockquote class="rv">Schema first. Grounded in the source text. <em>Nothing ships without a human.</em></blockquote>' +
   '<div class="hp">' + [["Schema first", "LinkML defines the classes once; OWL and SHACL shapes are generated from it."], ["Grounded", "Every fact carries the characters or code lines it came from."], ["Gated", "SHACL and an eval gate block bad output before a reviewer sees it."], ["Versioned", "Each SOP version and code commit is its own named graph with PROV-O provenance."]]
       .map((x, i) => '<div class="rv" style="--d:' + (i * 70) + 'ms"><h3>' + esc(x[0]) + '</h3><p>' + A(x[1]) + '</p></div>').join("") + '</div></section>' +
@@ -864,17 +865,24 @@ function renderUpgrades() {
         (u.src.length ? '<div class="srcs">' + u.src.map(s => '<a href="' + esc(s[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(s[0]) + "</a>").join("") + "</div>" : '<span class="pdesc">None listed</span>') + "</td></tr>";
     }).join("") + "</tbody></table></div></div>" + '<div class="tile" id="files">' + filesHTML() + "</div></div>";
 }
-const FM_KIND = { git: ["ok", "Server + GitHub"], srv: ["mid", "Server only"], sec: ["no", "Server only, secret"], out: ["", "Outside the folder"] };
+const FM_KIND = { bucket: ["ok", "Shared bucket"], git: ["blue", "Git"], sec: ["no", "Secrets manager"], own: ["", "Its own system"], tmp: ["mid", "Throwaway"] };
+/* servers in the middle, the one shared bucket below them */
+function haHTML() {
+  const srv = (n, last) => '<div class="ha-s"><b>' + n + "</b><span>" + (last ? "Add as many as you need" : "App, document workers, agents' tools") + "</span><small>Keeps nothing</small></div>";
+  return '<div class="ha" role="img" aria-label="A load balancer sends work to two or more servers. All servers read and write one shared bucket. A copy of each release goes to Git."><div class="ha-t">n8n, claims agents and people</div><i>↓</i><div class="ha-t">Load balancer</div><i>↓</i>' +
+    '<div class="ha-r">' + srv("Server A") + srv("Server B") + srv("Server C…", true) + '</div><i>↕</i><div class="ha-b"><b>One shared bucket</b><span>Approved facts, drafts, decisions, saved answers</span></div><i>↓</i><div class="ha-t">Copy in a private Git repo</div></div>';
+}
 function filesHTML() {
   const X = D.filemap, cur = X.places.find(p => p.id === S.fm) || X.places[0], badge = k => '<span class="res ' + FM_KIND[k][0] + '">' + FM_KIND[k][1] + "</span>";
   const list = (t, f) => '<div class="fm-g"><h3>' + t + "</h3>" + X.places.filter(f).map(p => '<button type="button" data-fm="' + p.id + '" aria-pressed="' + (p === cur) + '"><span><b>' + esc(p.path) + "</b><small>" + esc(p.title) + "</small></span>" + badge(p.kind) + "</button>").join("") + "</div>";
   const row = (k, v) => v ? "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>" : "";
-  return '<div class="tilehead"><h2 class="disp">Where the files are stored</h2></div><p class="lead tx-lead">' + A(X.lead) + "</p>" +
-    '<div class="fm"><div class="fm-l">' + list("On your server, in ng-ont/", p => p.kind !== "out") + list("Somewhere else", p => p.kind === "out") + "</div>" +
+  return '<div class="tilehead"><h2 class="disp">Where the files are stored</h2></div><div class="ha-w"><div><p class="lead">' + A(X.lead) + '</p><p class="ha-why">' + A(X.why) + "</p></div>" + haHTML() + "</div>" +
+    '<h3 class="disp st-h">What is in each place</h3><div class="fm"><div class="fm-l">' + list("In the shared bucket", p => p.kind === "bucket") + list("Everywhere else", p => p.kind !== "bucket") + "</div>" +
     '<div class="fm-d" aria-live="polite"><div class="fm-t"><h3 class="disp">' + esc(cur.title) + "</h3>" + badge(cur.kind) + '</div><ul>' + cur.items.map(x => "<li><code>" + esc(x[0]) + "</code><span>" + esc(x[1]) + "</span></li>").join("") + "</ul><dl>" +
-      row("On the server", "<code>" + esc(cur.server) + "</code>") + row("Inside Docker", "<code>" + esc(cur.box) + "</code>") + row("Written by", esc(cur.by)) + row("Read by", esc(cur.used)) + row("If lost", esc(cur.lost)) + "</dl>" +
+      row("Where", "<code>" + esc(cur.where) + "</code>") + row("Written by", esc(cur.by)) + row("Read by", esc(cur.used)) + row("If lost", esc(cur.lost)) + "</dl>" +
       (cur.file ? '<button type="button" class="btn" data-file="' + esc(cur.file) + '">Open ' + esc(cur.file) + " ↗</button>" : "") + "</div></div>" +
-    '<h3 class="disp st-h">Follow one SOP through the folders</h3><p class="lead tx-lead">' + A("SOP-PA-003 version 3, from approval to an agent's answer.") + '</p><div class="tbl-wrap"><table class="t cards"><thead><tr><th class="num">Step</th><th>What happens</th><th>File</th><th>Where</th></tr></thead><tbody>' +
+    '<h3 class="disp st-h">What happens when…</h3><div class="tbl-wrap"><table class="t cards"><tbody>' + X.whatif.map(w => '<tr><td class="nm" data-l="When">' + esc(w[0]) + '</td><td data-l="Then">' + A(w[1]) + "</td></tr>").join("") + "</tbody></table></div>" +
+    '<h3 class="disp st-h">Follow one SOP through the files</h3><p class="lead tx-lead">' + A("SOP-PA-003 version 3, from approval to an agent's answer.") + '</p><div class="tbl-wrap"><table class="t cards"><thead><tr><th class="num">Step</th><th>What happens</th><th>File</th><th>Where</th></tr></thead><tbody>' +
     X.walk.map((r, i) => '<tr><td class="num" data-l="Step">' + (i + 1) + '</td><td class="nm" data-l="What happens">' + esc(r[0]) + '</td><td data-l="File">' + (r[3] ? '<button type="button" class="fm-f" data-fm="' + r[3] + '" data-jump-fm>' + esc(r[1]) + "</button>" : esc(r[1])) + '</td><td data-l="Where">' + esc(r[2]) + "</td></tr>").join("") + "</tbody></table></div>";
 }
 

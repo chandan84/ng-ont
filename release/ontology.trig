@@ -4,14 +4,22 @@
 @prefix sop: <https://payer.example/sop/> .
 @prefix ngont: <https://w3id.org/ngont/> .
 <https://payer.example/graph/registry> {
+	<https://payer.example/graph/service-codes> ngont:status "current" .
+}
+<https://payer.example/graph/service-codes> {
+	sop:SOP-PA-003-6ea2bec359 sop:applies_to <https://payer.example/code/cpt/73721> , <https://payer.example/code/cpt/72148> , <https://payer.example/code/cpt/70551> .
+}
+<https://payer.example/graph/registry> {
 	<https://payer.example/graph/code-links> ngont:status "current" .
 }
 <https://payer.example/graph/code-links> {
 	sop:CODE-um-edits-08d4032cdd sop:implements sop:SOP-PA-003-6ea2bec359 .
 }
 <https://payer.example/graph/registry> {
-	<https://payer.example/graph/CODE-um-edits/v3f2a9c1> ngont:status "current" .
-	<https://payer.example/run/CODE-um-edits/v3f2a9c1/20261221T090000Z> ngont:promptVersion "code_profiles@c4795a15aa" ;
+	<https://payer.example/graph/CODE-um-edits/v3f2a9c1> ngont:status "current" ;
+		ngont:approvedAt "2026-12-21T09:00:00Z"^^xsd:dateTime ;
+		ngont:approvedBy "um-edits-maintainer" .
+	<https://payer.example/run/CODE-um-edits/v3f2a9c1/20261221T090000Z> ngont:promptVersion "code_profiles@7e9cb2985d" ;
 		ngont:model "none (deterministic)" ;
 		a prov:Activity .
 	<urn:sha256:sample-code> ngont:location "https://git.example/um-edits" .
@@ -65,8 +73,76 @@
 	sop:PriorAuthorizationNumber skos:exactMatch <https://payer.example/db/oracle/UM_AUTH.AUTH_ID> .
 }
 <https://payer.example/graph/registry> {
+	<https://payer.example/graph/WIKI-884213/v7> ngont:status "current" .
+	<https://payer.example/graph/WIKI-884213/v6> ngont:status "superseded" .
+	<https://payer.example/graph/WIKI-884213/v7> ngont:approvedAt "2026-01-09T09:00:00Z"^^xsd:dateTime ;
+		ngont:approvedBy "claims-policy" .
+	<https://payer.example/run/WIKI-884213/v7/20260109T090000Z> ngont:promptVersion "v2-seed" ;
+		ngont:model "gemini-2.5-flash" ;
+		a prov:Activity .
+	<urn:sha256:sample-wiki-v7> ngont:location "inbox/884213_v7.html" .
+	<https://payer.example/graph/WIKI-884213/v7> ngont:version "7" ;
+		ngont:docId "WIKI-884213" ;
+		prov:generatedAtTime "2026-01-09T09:00:00Z"^^xsd:dateTime ;
+		prov:wasGeneratedBy <https://payer.example/run/WIKI-884213/v7/20260109T090000Z> ;
+		prov:wasDerivedFrom <urn:sha256:sample-wiki-v7> ;
+		a prov:Entity .
+}
+<https://payer.example/graph/WIKI-884213/v7> {
+	sop:WIKI-884213-e6805d78a1 sop:source_span "WIKI-884213 v7 §Limits by line of business chars 94-172" ;
+		sop:cites_code "29" ;
+		sop:effective_from "2026-02-01"^^xsd:date ;
+		sop:counted_from "date_of_service" ;
+		sop:max_days 365 ;
+		sop:lob "medicare advantage" ;
+		sop:text "Medicare Advantage claims must be filed within 365 days of the date of service" ;
+		a sop:FilingLimit .
+	sop:WIKI-884213-a95f686ef5 sop:source_span "WIKI-884213 v7 §Limits by line of business chars 22-92" ;
+		sop:cites_code "29" ;
+		sop:effective_from "2026-02-01"^^xsd:date ;
+		sop:counted_from "date_of_service" ;
+		sop:max_days 180 ;
+		sop:lob "commercial" ;
+		sop:text "Commercial claims must be filed within 180 days of the date of service" ;
+		a sop:FilingLimit .
+}
+<https://payer.example/graph/registry> {
+	<https://payer.example/graph/WIKI-884213/v6> ngont:approvedAt "2023-12-11T09:00:00Z"^^xsd:dateTime ;
+		ngont:approvedBy "claims-policy" .
+	<https://payer.example/run/WIKI-884213/v6/20231211T090000Z> ngont:promptVersion "v2-seed" ;
+		ngont:model "gemini-2.5-flash" ;
+		a prov:Activity .
+	<urn:sha256:sample-wiki-v6> ngont:location "inbox/884213_v6.html" .
+	<https://payer.example/graph/WIKI-884213/v6> ngont:version "6" ;
+		ngont:docId "WIKI-884213" ;
+		prov:generatedAtTime "2023-12-11T09:00:00Z"^^xsd:dateTime ;
+		prov:wasGeneratedBy <https://payer.example/run/WIKI-884213/v6/20231211T090000Z> ;
+		prov:wasDerivedFrom <urn:sha256:sample-wiki-v6> ;
+		a prov:Entity .
+}
+<https://payer.example/graph/WIKI-884213/v6> {
+	sop:WIKI-884213-e6805d78a1 sop:source_span "WIKI-884213 v6 §Limits by line of business chars 94-172" ;
+		sop:cites_code "29" ;
+		sop:effective_from "2024-01-01"^^xsd:date ;
+		sop:counted_from "date_of_service" ;
+		sop:max_days 365 ;
+		sop:lob "medicare advantage" ;
+		sop:text "Medicare Advantage claims must be filed within 365 days of the date of service" ;
+		a sop:FilingLimit .
+	sop:WIKI-884213-a95f686ef5 sop:source_span "WIKI-884213 v6 §Limits by line of business chars 22-92" ;
+		sop:cites_code "29" ;
+		sop:effective_from "2024-01-01"^^xsd:date ;
+		sop:counted_from "date_of_service" ;
+		sop:max_days 365 ;
+		sop:lob "commercial" ;
+		sop:text "Commercial claims must be filed within 365 days of the date of service" ;
+		a sop:FilingLimit .
+}
+<https://payer.example/graph/registry> {
 	<https://payer.example/graph/SOP-PA-003/v3> ngont:status "current" .
 	<https://payer.example/graph/SOP-PA-003/v2> ngont:status "superseded" .
+	<https://payer.example/graph/SOP-PA-003/v3> ngont:approvedAt "2026-12-20T15:00:00Z"^^xsd:dateTime ;
+		ngont:approvedBy "um-policy" .
 	<https://payer.example/run/SOP-PA-003/v3/20261220T090000Z> ngont:promptVersion "v1-seed" ;
 		ngont:model "gemini-2.5-flash" ;
 		a prov:Activity .
@@ -93,6 +169,8 @@
 		a sop:Step .
 }
 <https://payer.example/graph/registry> {
+	<https://payer.example/graph/SOP-PA-003/v2> ngont:approvedAt "2026-12-03T15:00:00Z"^^xsd:dateTime ;
+		ngont:approvedBy "um-policy" .
 	<https://payer.example/run/SOP-PA-003/v2/20261203T090000Z> ngont:promptVersion "v1-seed" ;
 		ngont:model "gemini-2.5-flash" ;
 		a prov:Activity .

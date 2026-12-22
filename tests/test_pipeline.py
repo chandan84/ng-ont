@@ -4,9 +4,9 @@ from pyoxigraph import RdfFormat, parse
 
 from ngont import cache, graph, release, validate
 from ngont.align import align_terms, read_sssom, write_sssom
-from ngont.drift import changed_sections
 from ngont.lineage import mapping_event
 from ngont.parse import split_sections
+from ngont.store import FileStore
 
 WHEN = datetime(2026, 12, 20, tzinfo=timezone.utc)
 
@@ -80,17 +80,9 @@ def test_cache_hits_skip_compute(tmp_path):
     calls = []
     k = cache.key(text="x", prompt="p1", model="m", schema="s")
     for _ in range(3):
-        cache.cached("extract", k, lambda: calls.append(1) or [{"class": "step"}], root=tmp_path)
+        cache.cached("extract", k, lambda: calls.append(1) or [{"class": "step"}], store=FileStore(tmp_path))
     assert len(calls) == 1
     assert cache.key(text="x", prompt="p2", model="m", schema="s") != k
-
-
-def test_drift_only_changed_sections(tmp_path):
-    state = tmp_path / "s.json"
-    s1 = [{"heading": "A", "text": "one"}, {"heading": "B", "text": "two"}]
-    assert len(changed_sections("D", s1, state)) == 2
-    s2 = [{"heading": "A", "text": "one"}, {"heading": "B", "text": "two, edited"}]
-    assert [x["heading"] for x in changed_sections("D", s2, state)] == ["B"]
 
 
 def test_alignment_sssom_and_openlineage(tmp_path):

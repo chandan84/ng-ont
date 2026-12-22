@@ -9,8 +9,6 @@ import json
 from pathlib import Path
 from typing import Any, Callable
 
-from ngont.config import settings
-
 
 def key(**parts: Any) -> str:
     blob = json.dumps(parts, sort_keys=True, ensure_ascii=False).encode()
@@ -21,14 +19,13 @@ def file_hash(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
 
 
-def cached(namespace: str, k: str, compute: Callable[[], Any], root: Path | None = None) -> Any:
-    root = root or settings.cache_dir
-    p = root / namespace / k[:2] / f"{k}.json"
-    if p.exists():
-        return json.loads(p.read_text())
+def cached(namespace: str, k: str, compute: Callable[[], Any], store=None) -> Any:
+    from ngont.store import shared
+
+    store, name = store or shared(), f"cache/{namespace}/{k[:2]}/{k}.json"
+    hit = store.get(name)
+    if hit:
+        return json.loads(hit[0])
     value = compute()
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(value, ensure_ascii=False))
-    tmp.replace(p)                       # atomic: concurrent workers never read half a file
+    store.put(name, json.dumps(value, ensure_ascii=False).encode())       # same key, same answer: last write is harmless
     return value

@@ -224,13 +224,10 @@ __marimo__/
 
 # ng-ont
 .cache/
-drafts/
-snapshots/
+/data/
 out/
-inbox/
 
 # explorer UI is source, not mkdocs output
 !/site
 /trees/
-release/.lock
 release/.ontology.*

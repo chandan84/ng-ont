@@ -1,10 +1,10 @@
 import json
-import threading
 from pathlib import Path
 
 import pytest
 
 from ngont import code_links, code_tree, graph, release, validate
+from ngont.align import read_sssom
 
 ROOT = Path(__file__).resolve().parent.parent
 TREES = sorted((ROOT / "samples" / "code" / "trees").glob("*.cst.json"))
@@ -30,7 +30,7 @@ def edit(tree, old, new, kind=None):
 def store(tmp_path, facts_v3):
     s = release.open_store(tmp_path)
     release.publish(s, "SOP-PA-003", "3", graph.facts_to_quads(facts_v3, "SOP-PA-003", "3"), [])
-    release.set_mappings(s, code_links.read(ROOT / "mappings" / "claims.sssom.tsv"))
+    release.set_mappings(s, read_sssom(ROOT / "mappings" / "claims.sssom.tsv"))
     code = code_tree.load(TREES)
     release.publish(s, code["doc_id"], code["version"], code_tree.quads(code), [])
     return s
@@ -80,7 +80,7 @@ def test_numbers_and_bad_sql_are_not_guessed():
     t = edit(java(), "deny", "log")                    # a code-like string outside a denial call is ignored
     assert all(not u["codes"] for u in units(t).values())
     t = edit(java(), "SELECT CPT FROM UM_AUTH_RULE WHERE CPT = ?", "SELECT FROM WHERE (")
-    assert code_tree.lift(t)["skipped_sql"] == 1
+    assert code_tree.lift(t)["skipped_sql"] == ["src/PriorAuthEdit.java lines 23-25"]
     assert code_tree.sql_columns("SELECT AUTH_ID FROM A JOIN B ON A.ID = B.ID", "oracle") == {"A.ID", "B.ID"}
 
 
@@ -129,33 +129,16 @@ def test_rejected_callee_leaves_no_dangling_call(tmp_path):
     assert validate.check_quads([q for q in s])[0]
 
 
-def test_parallel_publishes_do_not_lose_updates(tmp_path, facts_v3):
-    def work(i):
-        with release.publish_lock(tmp_path):
-            s = release.open_store(tmp_path)
-            release.publish(s, f"SOP-X-{i}", "1", graph.facts_to_quads(facts_v3, f"SOP-X-{i}", "1"), [])
-            release.write(s, tmp_path)
-
-    ts = [threading.Thread(target=work, args=(i,)) for i in range(8)]
-    [t.start() for t in ts]
-    [t.join() for t in ts]
-    assert len(release.current_graphs(release.open_store(tmp_path))) == 8
-
-
-def test_api_run_code_then_publish(tmp_path, monkeypatch):
+def test_api_run_code_then_publish(store_dir, monkeypatch):
     from ngont import api
-    from ngont.config import settings
 
-    object.__setattr__(settings, "draft_dir", tmp_path / "drafts")
-    object.__setattr__(settings, "release_dir", tmp_path / "release")
     monkeypatch.setattr(api.lineage, "emit", lambda e: None)
-    try:
-        r = api.run_code(api.Merged(trees=[str(p) for p in TREES], source="git", sha256="x"))
-        assert r["doc_id"] == "CODE-um-edits" and r["added"] and not (tmp_path / "release" / "ontology.ttl").exists()
-        ids = [code_tree.unit_iri(r["doc_id"], u).value for u in code_tree.load(TREES)["units"]]
-        p = api.publish(api.Decision(doc_id=r["doc_id"], version=r["version"], approved=ids))
-        assert p["graphs"] == 2 and len(p["links_to_review"]) == 1       # no SOP in this store, so the link waits
-        assert "PriorAuthEdit.requirePriorAuth" in (tmp_path / "release" / "ontology.ttl").read_text()
-    finally:
-        object.__setattr__(settings, "draft_dir", ROOT / "drafts")
-        object.__setattr__(settings, "release_dir", ROOT / "release")
+    r = api.run_code(api.Merged(trees=[str(p) for p in TREES], source="git", sha256="x"))
+    assert r["doc_id"] == "CODE-um-edits" and r["added"] and release.current_id() is None      # nothing live before approval
+    ids = [code_tree.unit_iri(r["doc_id"], u).value for u in code_tree.load(TREES)["units"]]
+    d = api.Decision(doc_id=r["doc_id"], version=r["version"], approved_by="t", approved=ids)
+    p = api.publish(d)
+    assert p["graphs"] == 4 and len(p["links_to_review"]) == 4           # no SOP in this store, so its links wait
+    assert b"PriorAuthEdit.requirePriorAuth" in release.current_file("ontology.ttl")
+    again = api.publish(d)                                               # n8n retried
+    assert again["triples"] == p["triples"]

@@ -1,0 +1,8 @@
+# Approved steps that cover each procedure code, with the denial code and the source to cite
+PREFIX sop: <https://payer.example/sop/>
+SELECT ?procedure ?step ?text ?requires_auth ?code ?span WHERE {
+  ?step a sop:Step ; sop:applies_to ?procedure ; sop:text ?text ; sop:source_span ?span .
+  OPTIONAL { ?step sop:requires_auth ?requires_auth }
+  OPTIONAL { ?step sop:cites_code ?code }
+}
+ORDER BY ?procedure ?step

@@ -14,7 +14,7 @@ RDF_TYPE = NamedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#type")
 XSD = "http://www.w3.org/2001/XMLSchema#"
 PROV = "http://www.w3.org/ns/prov#"
 NGONT = "https://w3id.org/ngont/"
-CLASSES = {"step": "Step", "term": "Term", "role": "Role"}
+CLASSES = {"step": "Step", "term": "Term", "role": "Role", "filing_limit": "FilingLimit"}
 
 
 def sop(local: str) -> NamedNode:
@@ -62,7 +62,9 @@ def facts_to_quads(facts: list[dict], doc_id: str, version: str) -> list[Quad]:
                 continue
             a, b = f["span"]
             span = f"{doc_id} v{version} §{section} chars {a}-{b}"
-            s = term_iri(f["text"]) if cls == "Term" else fact_iri(doc_id, f["class"], f["text"])
+            # a filing limit is named by its line of business, so a new number shows as one changed value
+            name = f["attrs"]["lob"] if cls == "FilingLimit" else f["text"]
+            s = term_iri(name) if cls == "Term" else fact_iri(doc_id, f["class"], name)
             quads.append(Quad(s, RDF_TYPE, sop(cls), g))
             if cls == "Step":
                 quads.append(Quad(s, sop("text"), Literal(f["text"]), g))
@@ -70,10 +72,19 @@ def facts_to_quads(facts: list[dict], doc_id: str, version: str) -> list[Quad]:
                     flag = str(f["attrs"]["requires_auth"]).lower() == "true"
                     quads.append(Quad(s, sop("requires_auth"),
                                       Literal("true" if flag else "false", datatype=NamedNode(XSD + "boolean")), g))
-                for c in codes:
+                own = f.get("attrs", {}).get("cites_code")           # template rows carry their own code
+                for c in [own] if own else codes:
                     quads.append(Quad(s, sop("cites_code"), Literal(c), g))
                 for t in terms:
                     quads.append(Quad(s, sop("mentions"), t, g))
+            elif cls == "FilingLimit":
+                quads.append(Quad(s, sop("text"), Literal(f["text"]), g))
+                for k, dt in (("lob", None), ("max_days", "integer"), ("counted_from", None), ("effective_from", "date")):
+                    if k in f["attrs"]:                      # a missing one fails SHACL, so it cannot slip through
+                        v = str(f["attrs"][k])
+                        quads.append(Quad(s, sop(k), Literal(v, datatype=NamedNode(XSD + dt)) if dt else Literal(v), g))
+                for c in codes:
+                    quads.append(Quad(s, sop("cites_code"), Literal(c), g))
             else:
                 quads.append(Quad(s, sop("label"), Literal(f["text"]), g))
             quads.append(Quad(s, sop("source_span"), Literal(span), g))

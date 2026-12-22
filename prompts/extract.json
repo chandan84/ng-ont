@@ -1,14 +1,45 @@
 {
-  "version": "v1-seed",
+  "version": "v2-seed",
   "optimized_by": "hand-written seed; `make optimize` (DSPy GEPA) overwrites this file",
-  "instructions": "Extract procedure steps, prior-auth rules, denial codes (CARC/RARC), roles and business terms that name data fields. Use exact text from the SOP. Do not paraphrase. Mark requires_auth=true only when the text says authorization is required.",
+  "instructions": "Extract procedure steps, prior-auth rules, denial codes (CARC/RARC), roles and business terms that name data fields. Use exact text from the SOP. Do not paraphrase. Mark requires_auth=true only when the text says authorization is required. For timely filing limits, extract one filing_limit per line of business, with lob in lower case, max_days as a whole number, counted_from, and effective_from as YYYY-MM-DD. Never guess a date.",
   "examples": [
     {
       "text": "Step 4. Obtain prior authorization before scheduling an outpatient MRI. If authorization is missing at claim time, deny with CARC 197. Record the prior authorization number on the claim.",
       "extractions": [
-        {"class": "step", "text": "Obtain prior authorization before scheduling an outpatient MRI", "attributes": {"requires_auth": "true"}},
-        {"class": "denial_code", "text": "CARC 197"},
-        {"class": "term", "text": "prior authorization number"}
+        {
+          "class": "step",
+          "text": "Obtain prior authorization before scheduling an outpatient MRI",
+          "attributes": {
+            "requires_auth": "true"
+          }
+        },
+        {
+          "class": "denial_code",
+          "text": "CARC 197"
+        },
+        {
+          "class": "term",
+          "text": "prior authorization number"
+        }
+      ]
+    },
+    {
+      "text": "Effective 2025-01-01. Medicaid claims must be filed within 120 days of the date of service. Late claims are denied with CARC 29.",
+      "extractions": [
+        {
+          "class": "filing_limit",
+          "text": "Medicaid claims must be filed within 120 days of the date of service",
+          "attributes": {
+            "lob": "medicaid",
+            "max_days": "120",
+            "counted_from": "date_of_service",
+            "effective_from": "2025-01-01"
+          }
+        },
+        {
+          "class": "denial_code",
+          "text": "CARC 29"
+        }
       ]
     }
   ]

@@ -5,6 +5,7 @@ Ontop-generated database ontology. Fallback (no GPU / not installed): rapidfuzz 
 one LLM judgement per term through the aggregator. Both produce the same SSSOM rows.
 """
 import csv
+import io
 import json
 from pathlib import Path
 
@@ -79,16 +80,23 @@ def align_terms(terms: list[str], columns: dict[str, str], use_llm: bool = True,
     return rows
 
 
+def to_tsv(rows: list[dict], fields: list[str], header: str = "") -> str:
+    f = io.StringIO()
+    f.write(header)
+    w = csv.DictWriter(f, fieldnames=fields, delimiter="\t", lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    return f.getvalue()
+
+
 def write_sssom(rows: list[dict], path: str | Path) -> None:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="") as f:
-        f.write(SSSOM_HEADER)
-        w = csv.DictWriter(f, fieldnames=COLUMNS, delimiter="\t")
-        w.writeheader()
-        w.writerows(rows)
+    Path(path).write_text(to_tsv(rows, COLUMNS, SSSOM_HEADER))
+
+
+def rows_of(text: str) -> list[dict]:
+    """Rows of a TSV file with # comment lines."""
+    return list(csv.DictReader([l for l in text.splitlines() if l and not l.startswith("#")], delimiter="\t"))
 
 
 def read_sssom(path: str | Path) -> list[dict]:
-    with Path(path).open() as f:
-        return list(csv.DictReader((l for l in f if not l.startswith("#")), delimiter="\t"))
+    return rows_of(Path(path).read_text())

@@ -1,0 +1,48 @@
+[
+ {
+  "class": "filing_limit",
+  "text": "Commercial claims must be filed within 180 days of the date of service",
+  "attrs": {
+   "lob": "commercial",
+   "max_days": "180",
+   "counted_from": "date_of_service",
+   "effective_from": "2026-02-01"
+  },
+  "span": [
+   22,
+   92
+  ],
+  "doc": "WIKI-884213",
+  "version": "7",
+  "section": "Limits by line of business"
+ },
+ {
+  "class": "filing_limit",
+  "text": "Medicare Advantage claims must be filed within 365 days of the date of service",
+  "attrs": {
+   "lob": "medicare advantage",
+   "max_days": "365",
+   "counted_from": "date_of_service",
+   "effective_from": "2026-02-01"
+  },
+  "span": [
+   94,
+   172
+  ],
+  "doc": "WIKI-884213",
+  "version": "7",
+  "section": "Limits by line of business"
+ },
+ {
+  "class": "denial_code",
+  "text": "CARC 29",
+  "attrs": {},
+  "span": [
+   202,
+   209
+  ],
+  "doc": "WIKI-884213",
+  "version": "7",
+  "section": "Limits by line of business"
+ }
+]

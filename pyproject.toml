@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ng-ont"
-version = "2.0.0"
+version = "2.2.0"
 description = "Approved SOPs, database schemas and code syntax trees -> reviewed, versioned RDF (TriG history + Turtle current view)"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -15,6 +15,7 @@ dependencies = [
   "pyshacl>=0.30",
   "linkml>=1.9",              # schema -> OWL + SHACL
   "openlineage-python>=1.40",
+  "boto3>=1.36",              # shared store on S3, with conditional writes
   "rapidfuzz>=3",
   "sqlglot>=30",              # SQL inside code -> AST -> columns
   "fastapi>=0.115", "uvicorn>=0.30", "requests>=2.32", "pydantic>=2",

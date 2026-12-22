@@ -72,29 +72,58 @@ Order is the suggested implementation order. All "adopted" items are implemented
 | 12 | CST as input, small facts in the ontology | Code | The CST keeps comments and positions for evidence. One `CodeUnit` per method enters the graph; the tree does not. | High | Medium | Adopted | [tree-sitter](https://github.com/tree-sitter/tree-sitter) |
 | 13 | SQLGlot for SQL inside code | Code | Embedded SQL is parsed to an AST to find the columns each method uses. | High | Low | Adopted | [SQLGlot](https://github.com/tobymao/sqlglot) |
 | 14 | Reviewed SOP-to-code links with a logic hash | Code | A comment or layout edit keeps the link; a logic or SOP change sends it back to review. | High | Low | Adopted | — |
-| 15 | One publisher at a time, whole-file swaps | Performance | A file lock stops parallel approvals from overwriting each other on one host. | Medium | Low | Adopted | — |
-| 16 | RDF 1.2 triple terms for per-fact confidence | Watch | Statements about statements without reification. Adopt when RDF 1.2 is final. | Medium | Medium | Watch | [W3C CR call](https://www.w3.org/news/2026/w3c-invites-implementations-of-rdf-1-2-concepts-and-abstract-data-model-and-rdf-1-2-semantics) |
-| 17 | SHACL 1.2 Rules for derived facts | Watch | Declarative inference. Still a Working Draft. | Medium | Medium | Watch | [SHACL 1.2 Rules](https://www.w3.org/TR/shacl12-rules/) |
-| 18 | QLever if the graph reaches billions of triples | Watch | Fastest open engine on Wikidata-scale benchmarks; not needed at 10,000 SOPs. | Low | Medium | Watch | [Wikidata engine benchmark](https://ceur-ws.org/Vol-4108/paper3.pdf) |
+| 15 | One shared bucket, servers that keep nothing | Storage | Any number of servers run at once. S3 conditional writes stop parallel publishes from losing work. | High | Medium | Adopted | [S3 conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html) |
+| 16 | Procedure codes linked to SOP steps | Quality | A claim's CPT code finds the rule through reviewed links; no link goes to a person. | High | Low | Adopted | — |
+| 17 | Approver stored with every version | Provenance | Publishing without a named approver is refused. | High | Low | Adopted | — |
+| 18 | RDF 1.2 triple terms for per-fact confidence | Watch | Statements about statements without reification. Adopt when RDF 1.2 is final. | Medium | Medium | Watch | [W3C CR call](https://www.w3.org/news/2026/w3c-invites-implementations-of-rdf-1-2-concepts-and-abstract-data-model-and-rdf-1-2-semantics) |
+| 19 | SHACL 1.2 Rules for derived facts | Watch | Declarative inference. Still a Working Draft. | Medium | Medium | Watch | [SHACL 1.2 Rules](https://www.w3.org/TR/shacl12-rules/) |
+| 20 | QLever if the graph reaches billions of triples | Watch | Fastest open engine on Wikidata-scale benchmarks; not needed at 10,000 SOPs. | Low | Medium | Watch | [Wikidata engine benchmark](https://ceur-ws.org/Vol-4108/paper3.pdf) |
 
 ## Where the files are stored
 
-Almost everything sits in the `ng-ont` folder on the server. Approved files are also saved to GitHub by `scripts/save_release.sh`.
+Every working file sits in one shared store, set by `NGONT_STORE`: a bucket (`s3://bucket/prefix`) or, for a
+single server, a local folder. Servers keep nothing of their own, so two or more can run at the same time.
 
-| What | On the server | Inside Docker | Kept where | Written by | If lost |
-|---|---|---|---|---|---|
-| release/: approved facts | `ng-ont/release/` | /app/release/ | Server + GitHub | The /publish step, after a reviewer approves | Restore from GitHub |
-| mappings/: approved links | `ng-ont/mappings/` | /app/mappings/ | Server + GitHub | People, after reviewing the proposals in drafts/ | Restore from GitHub |
-| schema/ and prompts/: design files | `ng-ont/schema/, ng-ont/prompts/` | /app/schema/, /app/prompts/ (built into the image) | Server + GitHub | You, or the prompt optimizer through a pull request | Restore from GitHub |
-| drafts/: waiting for review | `ng-ont/drafts/` | /app/drafts/ | Server only | The /run, /run-code and /align steps | Drafts: run the step again. Rejection reasons: gone, so back up this folder |
-| .cache/: saved llm answers | `ng-ont/.cache/extract/` | /app/.cache/extract/ | Server only | The extract step | Nothing is lost, but the LLM is paid again |
-| trees/: syntax trees of code | `ng-ont/trees/<repo>/<commit>/` | /app/trees/ (read-only) | Server only | scripts/dump_cst.py, or your own parser | Parse that commit again |
-| inbox/: copies of wiki pages | `ng-ont/inbox/` | /app/inbox/ | Server only | ngont/wiki.py | Fetch the page again |
-| snapshots/ and out/: nightly database scan | `ng-ont/snapshots/, ng-ont/out/` | out/ only, as /app/out/ | Server only | scripts/db_scan.sh, at night | Run the scan again |
-| .env: passwords and keys | `ng-ont/.env` | Read as environment variables | Server only, never in Git | You | Enter them again. Never put this file in Git |
-| Original SOP files: stay where they are | `For example s3://sops/approved/SOP-PA-003_v3.pdf` | Not copied | Outside the folder | Your document system | Your document system's own backup |
-| Fuseki: search copy | `Inside the fuseki container` | - | Outside the folder | A reload after each publish | Load release/ontology.ttl again |
-| n8n and Valkey: workflows and job queue | `Docker volume n8n_data; Valkey runs inside its container` | - | Outside the folder | n8n and the document converter | n8n: gone, so back up the volume. Valkey: send the job again |
+| What | Kept in | Where | Written by | If lost |
+|---|---|---|---|---|
+| Approved facts | Shared bucket | `release/current.json and release/<id>/` | /publish, after a named person approves | Turn on bucket versioning. There is also a copy in Git |
+| Waiting for review | Shared bucket | `drafts/SOP-PA-003-v3.trig` | /run, /run-code and /align | Run the step again |
+| Reviewer decisions | Shared bucket | `decisions/SOP-PA-003-v3.json` | /publish | Turn on bucket versioning. These cannot be rebuilt |
+| Approved links | Shared bucket | `mappings/` | People, through a pull request in Git, then copied up with one command | Copy them up from Git again |
+| Saved LLM answers | Shared bucket | `cache/extract/3f/3f9a….json` | The extract step | Nothing is lost, but the LLM is paid again |
+| Incoming material | Shared bucket | `inbox/, trees/, snapshots/` | wiki.py, dump_cst.py and db_scan.sh | Fetch, parse or scan again |
+| Code and design files | Git | `github.com/chandan84/ng-ont` | You | It is Git: every clone is a full copy |
+| Copy of the approved facts | Git | `RELEASES_GIT_URL` | The saver service, on one server | The saver writes it again |
+| Secrets | Secrets manager | `AWS Secrets Manager, Vault or similar; .env in development only` | You | Your secrets manager's own backup |
+| Your documents | Its own system | `For example s3://sops/approved/SOP-PA-003_v3.pdf` | Your document system | Your document system's own backup |
+| Workflows | Its own system | `n8n's own database` | n8n | Gone unless backed up |
+| Throwaway copies | Throwaway | `Inside each server` | Each server, for itself | Nothing to do. It refills when the server starts |
+
+**How two servers publish at once.** A publish writes a new, complete release folder. It then switches
+`release/current.json`, but only if that file is unchanged since it was read (S3 `If-Match`). If another server
+switched it first, the publish is redone on top of the new release. An older version never replaces a newer one.
+
+| When | What happens |
+|---|---|
+| A server dies | The load balancer uses the others. Work already saved continues on any server. n8n sends an unfinished job again. |
+| Two people publish at the same moment | One goes first. The other is redone on top of it. Tested with ten at once: none lost. |
+| Someone publishes an old version late | It is refused. A newer version is never replaced by an older one. |
+| The bucket cannot be reached | Servers report unhealthy and stop. Agents give an error, never an old or sample rule. |
+| n8n stops | Agents keep answering. New SOPs wait until n8n is back. |
+| The whole region is lost | Not covered by default. Copy the bucket to a second region and switch over by hand. |
+
+### Running several servers
+
+1. Create one private bucket with encryption, versioning and public access blocked. Expire old `release/<id>/`
+   folders after 90 days if you like: the full history is inside every `ontology.trig`.
+2. Give the servers an IAM role that can read, write and list that bucket only.
+3. On each server: `NGONT_STORE=s3://your-bucket/ng-ont` in `.env`, then `podman compose up -d`.
+4. Put a load balancer in front, with `/healthz` as the health check.
+5. On one server only: `podman compose --profile saver up -d`, and schedule `scripts/db_scan.sh`.
+6. n8n can stay on one server. If it stops, agents keep answering and new SOPs wait. To remove that limit,
+   move n8n to Postgres and queue mode; two main n8n servers need its Enterprise plan.
+
+The store must support S3 conditional writes. Checked with RustFS and SeaweedFS (`tests/test_store.py`); not yet run on AWS itself.
 
 ## How quality is checked
 

@@ -1,40 +1,56 @@
-# Works with `podman compose` as well.
+# One server. Works with `podman compose` as well.
+# Several servers: run this same file on each one, behind a load balancer, with
+#   NGONT_STORE=s3://your-bucket/ng-ont      in .env, so they all share one store.
+# Everything here except n8n can then be stopped, started or added at any time.
+x-app: &app
+  build: .
+  env_file: .env
+  volumes: ["./data:/app/data"]             # used only when NGONT_STORE is not a bucket
+
 services:
   pipeline:
-    build: .
-    env_file: .env
+    <<: *app
     command: uvicorn ngont.api:app --host 0.0.0.0 --port 8000
     ports: ["8000:8000"]
-    volumes: ["./release:/app/release", "./mappings:/app/mappings", "./drafts:/app/drafts", "./trees:/app/trees:ro",
-              "./inbox:/app/inbox", "./out:/app/out", "./.cache:/app/.cache"]
+    healthcheck: {test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"], interval: 15s}
     depends_on: [docling]
 
-  redis:
-    image: docker.io/valkey/valkey:8-alpine   # open-source Redis replacement; same protocol and redis:// URL
+  valkey:                                   # job queue for this server's own document workers; nothing kept
+    image: docker.io/valkey/valkey:8-alpine
 
   docling:                                  # API: enqueues conversion jobs
     image: quay.io/docling-project/docling-serve
     environment:
       DOCLING_SERVE_ENG_KIND: rq
-      DOCLING_SERVE_ENG_RQ_REDIS_URL: redis://redis:6379/0
+      DOCLING_SERVE_ENG_RQ_REDIS_URL: redis://valkey:6379/0
     ports: ["5001:5001"]
-    depends_on: [redis]
+    depends_on: [valkey]
 
   docling-worker:                           # scale with: podman compose up -d --scale docling-worker=4
     image: quay.io/docling-project/docling-serve
     command: docling-serve rq-worker
     environment:
       DOCLING_SERVE_ENG_KIND: rq
-      DOCLING_SERVE_ENG_RQ_REDIS_URL: redis://redis:6379/0
-    depends_on: [redis]
+      DOCLING_SERVE_ENG_RQ_REDIS_URL: redis://valkey:6379/0
+    depends_on: [valkey]
 
-  fuseki:
+  fuseki:                                   # optional: SPARQL web page for people
     image: docker.io/stain/jena-fuseki      # community image of Apache Jena Fuseki
-    environment: ["ADMIN_PASSWORD=change-me"]
+    environment: ["ADMIN_PASSWORD=${FUSEKI_PASSWORD:?set FUSEKI_PASSWORD in .env}"]
     ports: ["3030:3030"]
-    volumes: ["./release:/staging:ro"]
 
-  n8n:
+  fuseki-sync:                              # loads each new release into this server's Fuseki
+    <<: *app
+    command: python -m ngont.sync_fuseki
+    environment: ["FUSEKI_URL=http://fuseki:3030/sop"]
+    depends_on: [fuseki]
+
+  saver:                                    # copies each release to a private Git repo. On ONE server:
+    <<: *app                                #   podman compose --profile saver up -d
+    command: sh scripts/save_release.sh --watch
+    profiles: [saver]
+
+  n8n:                                      # one server is fine to start; see docs/architecture.md for more
     image: docker.n8n.io/n8nio/n8n
     ports: ["5678:5678"]
     volumes: ["n8n_data:/home/node/.n8n"]

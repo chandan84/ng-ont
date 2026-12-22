@@ -8,22 +8,34 @@
     "containers": ["class_declaration", "interface_declaration", "enum_declaration", "record_declaration"],
     "units": ["method_declaration", "constructor_declaration"],
     "name_field": "name",
-    "calls": {"method_invocation": "name"},
+    "calls": {
+      "method_invocation": "name"
+    },
     "arguments": "arguments",
     "strings": ["string_literal"],
     "string_text": ["string_fragment", "escape_sequence", "multiline_string_fragment"],
     "concat": ["binary_expression"],
-    "comments": ["line_comment", "block_comment"]
+    "comments": ["line_comment", "block_comment"],
+    "constants": {
+      "variable_declarator": ["name", "value"]
+    },
+    "names": ["identifier", "field_access"]
   },
   "python": {
     "containers": ["class_definition"],
     "units": ["function_definition"],
     "name_field": "name",
-    "calls": {"call": "function"},
+    "calls": {
+      "call": "function"
+    },
     "arguments": "arguments",
     "strings": ["string"],
     "string_text": ["string_content"],
     "concat": ["binary_operator", "concatenated_string"],
-    "comments": ["comment"]
+    "comments": ["comment"],
+    "constants": {
+      "assignment": ["left", "right"]
+    },
+    "names": ["identifier", "attribute"]
   }
 }

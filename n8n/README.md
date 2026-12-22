@@ -1,5 +1,8 @@
 # n8n flows
 
+`pipeline` is your load balancer when you run several servers. Turn on retries: every call is safe to repeat,
+and 503 means "try again".
+
 ```
 Webhook  POST /webhook/sop-approved
   -> Code: dedupe.js                      stop if this sha256 was already processed
@@ -7,20 +10,29 @@ Webhook  POST /webhook/sop-approved
        on 422 -> email/Slack the SHACL report to the pipeline owner
   -> HTTP Request: POST <your workflow>/review   (diff package back to approvers)
 
+Webhook  POST /webhook/wiki-approved      (page ID)
+  -> on the server: python -c "from ngont.wiki import fetch; print(fetch('<page_id>'))"   (prints the source to use below)
+  -> HTTP Request: POST http://pipeline:8000/run     {doc_id: WIKI-<page_id>, version, source, sha256}
+  -> HTTP Request: POST <your workflow>/review
+
 Webhook  POST /webhook/code-merged        (your Git host, on merge to main)
-  -> CI job or Execute Command: python scripts/dump_cst.py --repo <name> --commit <sha> --out trees/<name>/<sha> <files>
+  -> CI job or Execute Command: python scripts/dump_cst.py --repo <name> --commit <sha> --out trees <files>, then copy trees/ to the shared store
   -> HTTP Request: POST http://pipeline:8000/run-code     {trees: [...], source, sha256}
        on 422 -> report to the pipeline owner
   -> HTTP Request: POST <your workflow>/review   (diff, proposed SOP links, links to review again)
 
 Webhook  POST /webhook/sop-decision
   -> HTTP Request: POST http://pipeline:8000/publish
-  -> on the server (SSH node): bash scripts/save_release.sh <doc_id> <version>   (commit + push to Git)
-  -> HTTP Request: PUT  http://fuseki:3030/sop/data?default   (reload release/ontology.ttl)
+     body must include approved_by       (fuseki-sync and the saver pick up the new release by themselves)
 
 Schedule 02:00 daily
-  -> Execute Command: bash scripts/db_scan.sh
-  -> HTTP Request: POST http://pipeline:8000/align   (new or changed columns -> SSSOM proposals)
+  -> on the server: bash scripts/db_scan.sh
+  -> HTTP Request: POST http://pipeline:8000/drift   {engine, day}  (changed columns, and the SOP steps and code they touch)
+       any change -> POST <your workflow>/review
+  -> HTTP Request: POST http://pipeline:8000/align   {engine}   (SSSOM proposals)
+
+Schedule 03:00 daily
+  -> on the server: sh scripts/backup.sh /mnt/backups               (n8n data, and data/ when there is no bucket)
 
 Schedule weekly (optional)
   -> Execute Command: make optimize   (GEPA; opens a PR with the new prompt, CI eval gate decides)

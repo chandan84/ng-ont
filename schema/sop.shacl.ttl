@@ -7,31 +7,37 @@
 sop:CodeUnit a sh:NodeShape ;
 	rdfs:comment "One method or function at a merged commit, lifted from its syntax tree." ;
 	sh:closed true ;
-	sh:ignoredProperties _:c14n20 ;
-	sh:property _:c14n2 , _:c14n21 , _:c14n24 , _:c14n25 , _:c14n27 , _:c14n29 , _:c14n3 , _:c14n32 , _:c14n8 , _:c14n9 ;
+	sh:ignoredProperties _:c14n26 ;
+	sh:property _:c14n10 , _:c14n11 , _:c14n2 , _:c14n27 , _:c14n3 , _:c14n32 , _:c14n33 , _:c14n36 , _:c14n38 , _:c14n41 ;
 	sh:targetClass sop:CodeUnit .
+sop:FilingLimit a sh:NodeShape ;
+	rdfs:comment "How long after the date of service a claim may arrive, for one line of business." ;
+	sh:closed true ;
+	sh:ignoredProperties _:c14n29 ;
+	sh:property _:c14n18 , _:c14n22 , _:c14n28 , _:c14n34 , _:c14n4 , _:c14n43 , _:c14n6 , _:c14n8 ;
+	sh:targetClass sop:FilingLimit .
 sop:Procedure a sh:NodeShape ;
 	rdfs:comment "An approved SOP at a specific version." ;
 	sh:closed true ;
-	sh:ignoredProperties _:c14n14 ;
-	sh:property _:c14n0 , _:c14n16 , _:c14n28 , _:c14n4 ;
+	sh:ignoredProperties _:c14n16 ;
+	sh:property _:c14n0 , _:c14n19 , _:c14n37 , _:c14n5 ;
 	sh:targetClass sop:Procedure .
 sop:Role a sh:NodeShape ;
 	sh:closed true ;
-	sh:ignoredProperties _:c14n12 ;
-	sh:property _:c14n15 , _:c14n33 , _:c14n5 ;
+	sh:ignoredProperties _:c14n14 ;
+	sh:property _:c14n17 , _:c14n42 , _:c14n7 ;
 	sh:targetClass sop:Role .
 sop:Step a sh:NodeShape ;
 	rdfs:comment "One action in a procedure, grounded in the source text." ;
 	sh:closed true ;
-	sh:ignoredProperties _:c14n31 ;
-	sh:property _:c14n1 , _:c14n11 , _:c14n18 , _:c14n23 , _:c14n26 , _:c14n30 , _:c14n34 , _:c14n6 ;
+	sh:ignoredProperties _:c14n40 ;
+	sh:property _:c14n1 , _:c14n13 , _:c14n21 , _:c14n23 , _:c14n24 , _:c14n31 , _:c14n35 , _:c14n39 , _:c14n44 ;
 	sh:targetClass sop:Step .
 sop:Term a sh:NodeShape ;
 	rdfs:comment "A business term that names a data field; linked to database columns via SSSOM." ;
 	sh:closed true ;
-	sh:ignoredProperties _:c14n17 ;
-	sh:property _:c14n10 , _:c14n13 , _:c14n19 , _:c14n22 , _:c14n7 ;
+	sh:ignoredProperties _:c14n20 ;
+	sh:property _:c14n12 , _:c14n15 , _:c14n25 , _:c14n30 , _:c14n9 ;
 	sh:targetClass sop:Term .
 _:c14n0 sh:datatype xsd:string ;
 	sh:maxCount 1 ;
@@ -45,43 +51,47 @@ _:c14n1 sh:datatype xsd:boolean ;
 	sh:order 3 ;
 	sh:path sop:requires_auth .
 _:c14n10 sh:datatype xsd:string ;
-	sh:maxCount 1 ;
-	sh:nodeKind sh:Literal ;
-	sh:order 0 ;
-	sh:path sop:id .
-_:c14n11 sh:class sop:Term ;
-	sh:nodeKind sh:IRI ;
-	sh:order 6 ;
-	sh:path sop:mentions .
-_:c14n12 rdf:first rdf:type ;
-	rdf:rest rdf:nil .
-_:c14n13 sh:nodeKind sh:IRI ;
-	sh:order 4 ;
-	sh:path skos:closeMatch .
-_:c14n14 rdf:first rdf:type ;
-	rdf:rest rdf:nil .
-_:c14n15 sh:datatype xsd:string ;
-	sh:maxCount 1 ;
-	sh:nodeKind sh:Literal ;
-	sh:order 0 ;
-	sh:path sop:id .
-_:c14n16 sh:class sop:Step ;
-	sh:nodeKind sh:IRI ;
-	sh:order 3 ;
-	sh:path sop:has_step .
-_:c14n17 rdf:first rdf:type ;
-	rdf:rest rdf:nil .
-_:c14n18 sh:class sop:Role ;
-	sh:maxCount 1 ;
-	sh:nodeKind sh:IRI ;
-	sh:order 5 ;
-	sh:path sop:performed_by .
-_:c14n19 sh:datatype xsd:string ;
+	sh:description "Hash of the code without comments or layout" ;
 	sh:maxCount 1 ;
 	sh:minCount 1 ;
 	sh:nodeKind sh:Literal ;
-	sh:order 1 ;
-	sh:path sop:label .
+	sh:order 3 ;
+	sh:path sop:logic_hash .
+_:c14n11 sh:datatype xsd:string ;
+	sh:maxCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 0 ;
+	sh:path sop:id .
+_:c14n12 sh:datatype xsd:string ;
+	sh:maxCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 0 ;
+	sh:path sop:id .
+_:c14n13 sh:class sop:Term ;
+	sh:nodeKind sh:IRI ;
+	sh:order 6 ;
+	sh:path sop:mentions .
+_:c14n14 rdf:first rdf:type ;
+	rdf:rest rdf:nil .
+_:c14n15 sh:nodeKind sh:IRI ;
+	sh:order 4 ;
+	sh:path skos:closeMatch .
+_:c14n16 rdf:first rdf:type ;
+	rdf:rest rdf:nil .
+_:c14n17 sh:datatype xsd:string ;
+	sh:maxCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 0 ;
+	sh:path sop:id .
+_:c14n18 sh:datatype xsd:string ;
+	sh:maxCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 0 ;
+	sh:path sop:id .
+_:c14n19 sh:class sop:Step ;
+	sh:nodeKind sh:IRI ;
+	sh:order 3 ;
+	sh:path sop:has_step .
 _:c14n2 sh:datatype xsd:string ;
 	sh:description "Qualified name, e.g. PriorAuthEdit.requirePriorAuth" ;
 	sh:maxCount 1 ;
@@ -91,46 +101,47 @@ _:c14n2 sh:datatype xsd:string ;
 	sh:path sop:label .
 _:c14n20 rdf:first rdf:type ;
 	rdf:rest rdf:nil .
-_:c14n21 sh:nodeKind sh:IRI ;
-	sh:order 5 ;
-	sh:path sop:uses_column .
+_:c14n21 sh:datatype xsd:string ;
+	sh:description "Doc, version, section and character range, e.g. \"SOP-PA-003 v3 §4 Procedure chars 8-70\"" ;
+	sh:maxCount 1 ;
+	sh:minCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 8 ;
+	sh:path sop:source_span .
 _:c14n22 sh:datatype xsd:string ;
 	sh:maxCount 1 ;
 	sh:minCount 1 ;
 	sh:nodeKind sh:Literal ;
-	sh:order 2 ;
+	sh:order 7 ;
 	sh:path sop:source_span .
-_:c14n23 sh:in _:c14n36 ;
-	sh:order 4 ;
-	sh:path sop:cites_code .
-_:c14n24 sh:class sop:CodeUnit ;
-	sh:nodeKind sh:IRI ;
-	sh:order 6 ;
-	sh:path sop:calls .
-_:c14n25 sh:in _:c14n38 ;
-	sh:order 4 ;
-	sh:path sop:cites_code .
-_:c14n26 sh:datatype xsd:integer ;
+_:c14n23 sh:class sop:Role ;
 	sh:maxCount 1 ;
-	sh:nodeKind sh:Literal ;
-	sh:order 2 ;
-	sh:path sop:order .
-_:c14n27 sh:class sop:Step ;
-	sh:description "Approved link to the SOP step this code carries out" ;
 	sh:nodeKind sh:IRI ;
-	sh:order 8 ;
-	sh:path sop:implements .
-_:c14n28 sh:datatype xsd:string ;
-	sh:maxCount 1 ;
-	sh:nodeKind sh:Literal ;
-	sh:order 0 ;
-	sh:path sop:id .
-_:c14n29 sh:datatype xsd:string ;
+	sh:order 5 ;
+	sh:path sop:performed_by .
+_:c14n24 sh:description "Reviewed procedure codes this step covers, e.g. code/cpt/72148" ;
+	sh:nodeKind sh:IRI ;
+	sh:order 7 ;
+	sh:path sop:applies_to .
+_:c14n25 sh:datatype xsd:string ;
 	sh:maxCount 1 ;
 	sh:minCount 1 ;
 	sh:nodeKind sh:Literal ;
-	sh:order 2 ;
-	sh:path sop:language .
+	sh:order 1 ;
+	sh:path sop:label .
+_:c14n26 rdf:first rdf:type ;
+	rdf:rest rdf:nil .
+_:c14n27 sh:nodeKind sh:IRI ;
+	sh:order 5 ;
+	sh:path sop:uses_column .
+_:c14n28 sh:datatype xsd:string ;
+	sh:maxCount 1 ;
+	sh:minCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 1 ;
+	sh:path sop:text .
+_:c14n29 rdf:first rdf:type ;
+	rdf:rest rdf:nil .
 _:c14n3 sh:datatype xsd:string ;
 	sh:description "SOP IDs named in comments" ;
 	sh:nodeKind sh:Literal ;
@@ -140,67 +151,125 @@ _:c14n30 sh:datatype xsd:string ;
 	sh:maxCount 1 ;
 	sh:minCount 1 ;
 	sh:nodeKind sh:Literal ;
+	sh:order 2 ;
+	sh:path sop:source_span .
+_:c14n31 sh:in _:c14n50 ;
+	sh:order 4 ;
+	sh:path sop:cites_code .
+_:c14n32 sh:class sop:CodeUnit ;
+	sh:nodeKind sh:IRI ;
+	sh:order 6 ;
+	sh:path sop:calls .
+_:c14n33 sh:in _:c14n47 ;
+	sh:order 4 ;
+	sh:path sop:cites_code .
+_:c14n34 sh:datatype xsd:integer ;
+	sh:maxCount 1 ;
+	sh:minCount 1 ;
+	sh:minInclusive 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 3 ;
+	sh:path sop:max_days .
+_:c14n35 sh:datatype xsd:integer ;
+	sh:maxCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 2 ;
+	sh:path sop:order .
+_:c14n36 sh:class sop:Step ;
+	sh:description "Approved link to the SOP step this code carries out" ;
+	sh:nodeKind sh:IRI ;
+	sh:order 8 ;
+	sh:path sop:implements .
+_:c14n37 sh:datatype xsd:string ;
+	sh:maxCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 0 ;
+	sh:path sop:id .
+_:c14n38 sh:datatype xsd:string ;
+	sh:maxCount 1 ;
+	sh:minCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 2 ;
+	sh:path sop:language .
+_:c14n39 sh:datatype xsd:string ;
+	sh:maxCount 1 ;
+	sh:minCount 1 ;
+	sh:nodeKind sh:Literal ;
 	sh:order 1 ;
 	sh:path sop:text .
-_:c14n31 rdf:first rdf:type ;
+_:c14n4 sh:datatype xsd:string ;
+	sh:description "Line of business" ;
+	sh:maxCount 1 ;
+	sh:minCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 2 ;
+	sh:path sop:lob .
+_:c14n40 rdf:first rdf:type ;
 	rdf:rest rdf:nil .
-_:c14n32 sh:datatype xsd:string ;
+_:c14n41 sh:datatype xsd:string ;
 	sh:description "Repo, commit, path and line range" ;
 	sh:maxCount 1 ;
 	sh:minCount 1 ;
 	sh:nodeKind sh:Literal ;
 	sh:order 9 ;
 	sh:path sop:source_span .
-_:c14n33 sh:datatype xsd:string ;
+_:c14n42 sh:datatype xsd:string ;
 	sh:maxCount 1 ;
 	sh:minCount 1 ;
 	sh:nodeKind sh:Literal ;
 	sh:order 1 ;
 	sh:path sop:label .
-_:c14n34 sh:datatype xsd:string ;
+_:c14n43 sh:datatype xsd:string ;
+	sh:maxCount 1 ;
+	sh:minCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 4 ;
+	sh:path sop:counted_from .
+_:c14n44 sh:datatype xsd:string ;
 	sh:maxCount 1 ;
 	sh:nodeKind sh:Literal ;
 	sh:order 0 ;
 	sh:path sop:id .
-_:c14n35 rdf:first "197" ;
+_:c14n45 rdf:first "29" ;
+	rdf:rest _:c14n46 .
+_:c14n46 rdf:first "197" ;
 	rdf:rest rdf:nil .
-_:c14n36 rdf:first "16" ;
-	rdf:rest _:c14n35 .
-_:c14n37 rdf:first "197" ;
+_:c14n47 rdf:first "16" ;
+	rdf:rest _:c14n45 .
+_:c14n48 rdf:first "29" ;
+	rdf:rest _:c14n49 .
+_:c14n49 rdf:first "197" ;
 	rdf:rest rdf:nil .
-_:c14n38 rdf:first "16" ;
-	rdf:rest _:c14n37 .
-_:c14n4 sh:datatype xsd:string ;
+_:c14n5 sh:datatype xsd:string ;
 	sh:maxCount 1 ;
 	sh:minCount 1 ;
 	sh:nodeKind sh:Literal ;
 	sh:order 1 ;
 	sh:path sop:title .
-_:c14n5 sh:datatype xsd:string ;
+_:c14n50 rdf:first "16" ;
+	rdf:rest _:c14n48 .
+_:c14n51 rdf:first "29" ;
+	rdf:rest _:c14n52 .
+_:c14n52 rdf:first "197" ;
+	rdf:rest rdf:nil .
+_:c14n53 rdf:first "16" ;
+	rdf:rest _:c14n51 .
+_:c14n6 sh:datatype xsd:date ;
+	sh:description "First date of service this limit applies to" ;
+	sh:maxCount 1 ;
+	sh:minCount 1 ;
+	sh:nodeKind sh:Literal ;
+	sh:order 5 ;
+	sh:path sop:effective_from .
+_:c14n7 sh:datatype xsd:string ;
 	sh:maxCount 1 ;
 	sh:nodeKind sh:Literal ;
 	sh:order 2 ;
 	sh:path sop:source_span .
-_:c14n6 sh:datatype xsd:string ;
-	sh:description "Doc, version, section and character range, e.g. \"SOP-PA-003 v3 §4 Procedure chars 8-70\"" ;
-	sh:maxCount 1 ;
-	sh:minCount 1 ;
-	sh:nodeKind sh:Literal ;
-	sh:order 7 ;
-	sh:path sop:source_span .
-_:c14n7 sh:nodeKind sh:IRI ;
+_:c14n8 sh:in _:c14n53 ;
+	sh:order 6 ;
+	sh:path sop:cites_code .
+_:c14n9 sh:nodeKind sh:IRI ;
 	sh:order 3 ;
 	sh:path skos:exactMatch .
-_:c14n8 sh:datatype xsd:string ;
-	sh:description "Hash of the code without comments or layout" ;
-	sh:maxCount 1 ;
-	sh:minCount 1 ;
-	sh:nodeKind sh:Literal ;
-	sh:order 3 ;
-	sh:path sop:logic_hash .
-_:c14n9 sh:datatype xsd:string ;
-	sh:maxCount 1 ;
-	sh:nodeKind sh:Literal ;
-	sh:order 0 ;
-	sh:path sop:id .
 

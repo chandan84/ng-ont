@@ -1,11 +1,13 @@
-# Every version of an SOP, with status and provenance (query release/ontology.trig)
+# Every version of every source: who approved it, when, and what it was made from (query release/ontology.trig)
 PREFIX prov:  <http://www.w3.org/ns/prov#>
 PREFIX ngont: <https://w3id.org/ngont/>
-SELECT ?graph ?version ?status ?generated ?model ?prompt WHERE {
+SELECT ?doc ?version ?status ?approved_by ?approved_at ?location ?model ?prompt WHERE {
   GRAPH <https://payer.example/graph/registry> {
-    ?graph ngont:docId "SOP-PA-003" ; ngont:version ?version ; ngont:status ?status ;
-           prov:generatedAtTime ?generated ; prov:wasGeneratedBy ?run .
+    ?graph ngont:docId ?doc ; ngont:version ?version ; ngont:status ?status ;
+           prov:wasDerivedFrom ?source ; prov:wasGeneratedBy ?run .
+    ?source ngont:location ?location .
     ?run ngont:model ?model ; ngont:promptVersion ?prompt .
+    OPTIONAL { ?graph ngont:approvedBy ?approved_by ; ngont:approvedAt ?approved_at }
   }
 }
-ORDER BY ?version
+ORDER BY ?doc ?version

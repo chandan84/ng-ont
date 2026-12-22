@@ -1,5 +1,9 @@
 """Template XLSX/CSV -> facts. Exact and repeatable: no LLM."""
+import io
+
 import pandas as pd
+
+from ngont.store import read_source
 
 TEMPLATES = {
     "step-table-v2": {
@@ -18,9 +22,9 @@ TEMPLATES = {
 def read(path: str, template: str, doc_id: str, version: str) -> list[dict]:
     spec = TEMPLATES[template]
     if path.endswith((".xlsx", ".xlsm")):
-        df = pd.read_excel(path, sheet_name=spec["sheet"])
+        df = pd.read_excel(io.BytesIO(read_source(path)), sheet_name=spec["sheet"], dtype=str)
     else:
-        df = pd.read_csv(path)
+        df = pd.read_csv(io.BytesIO(read_source(path)), dtype=str)
 
     missing = set(spec["columns"]) - set(df.columns)
     if missing:

@@ -7,18 +7,19 @@ FILES = [
     "README.md", "docs/architecture.md", "pyproject.toml", "Makefile", ".env.example", "docker-compose.yml",
     "Dockerfile", ".github/workflows/ci.yml",
     "schema/sop.yaml", "prompts/extract.json",
-    "ngont/config.py", "ngont/parse.py", "ngont/tables.py", "ngont/wiki.py", "ngont/cache.py",
+    "ngont/config.py", "ngont/store.py", "ngont/sync_fuseki.py", "ngont/parse.py", "ngont/tables.py", "ngont/wiki.py", "ngont/cache.py",
     "ngont/extract.py", "ngont/llm.py", "ngont/graph.py", "ngont/align.py", "ngont/validate.py",
     "ngont/release.py", "ngont/drift.py", "ngont/evaluate.py", "ngont/optimize.py", "ngont/lineage.py",
     "ngont/unity_export.py", "ngont/api.py",
     "ngont/code_tree.py", "ngont/code_links.py", "mappings/code_profiles.json", "mappings/code_links.sssom.tsv",
     "samples/code/src/PriorAuthEdit.java", "samples/code/src/auth_expiry.py", "scripts/dump_cst.py",
-    "scripts/db_scan.sh", "scripts/save_release.sh", "n8n/dedupe.js", "n8n/README.md",
+    "scripts/db_scan.sh", "scripts/save_release.sh", "scripts/backup.sh", "ngont/service_codes.py", "mappings/service_codes.tsv",
+    "agents/timely_filing.py", "queries/rules_for_code.rq", "queries/filing_limits.rq", "n8n/dedupe.js", "n8n/README.md",
     "agents/mcp_server.py", "agents/export_rules.py",
     "queries/auth_steps.rq", "queries/lineage.rq", "queries/history.rq",
     "queries/policy_code_gaps.rq", "queries/code_impact.rq", "queries/code_units.rq",
     "mappings/claims.sssom.tsv", "release/ontology.ttl", "release/ontology.trig",
-    "tests/test_pipeline.py", "tests/test_code.py",
+    "tests/test_pipeline.py", "tests/test_code.py", "tests/test_gaps.py", "tests/test_store.py",
 ]
 LANG = {".py": "python", ".java": "clike", ".sh": "bash", ".yml": "yaml", ".yaml": "yaml", ".json": "json", ".md": "markdown",
         ".toml": "toml", ".js": "javascript", ".rq": "sparql", ".ttl": "turtle", ".trig": "turtle",
@@ -48,7 +49,7 @@ def sample_tree() -> dict:
         inner = list(ct.walk(m))
         tags = [n for n in nodes if n["type"] in p["comments"] and 0 < m["span"][0] - n["span"][1] < 10]
         name = ct.by_field(m, p["name_field"])
-        sql = [n for n in inner if n["type"] in p["concat"] + p["strings"] and ct.SQL_START.match(next(ct.strings(n, p), ""))]
+        sql = [n for n in inner if n["type"] in p["concat"] + p["strings"] and ct.SQL_START.match(next(ct.strings(n, p, {}), ("",))[0])]
         facts = [("Name", u["name"], name)]
         facts += [("Denial code", f"CARC {c}", n) for c in u["codes"] for n in inner
                   if n["type"] in p["strings"] and ct.string_value(n, p) == c]

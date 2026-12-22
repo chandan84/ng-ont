@@ -1,9 +1,10 @@
 """MCP server: claims agents query the ontology through fixed, safe tools.
 
-Reads the release in-process with pyoxigraph (no server needed); set FUSEKI_URL to query
-a shared Fuseki endpoint instead.
+Each server keeps the live release in memory and checks before every question whether a newer one was
+published, so all servers give the same answer. Set FUSEKI_URL to query a Fuseki endpoint instead.
 """
 import os
+from functools import lru_cache
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer      # MCP Python SDK 2.x (FastMCP was renamed)
@@ -11,6 +12,19 @@ from mcp.server.mcpserver import MCPServer      # MCP Python SDK 2.x (FastMCP wa
 ROOT = Path(__file__).resolve().parent.parent
 QUERIES = ROOT / "queries"
 mcp = MCPServer("ng-ont", instructions="Approved, versioned SOP and code facts with source citations.")
+
+
+@lru_cache(maxsize=1)
+def _live(release_id: str | None):
+    from pyoxigraph import RdfFormat, Store
+
+    from ngont.release import file_or_sample
+    from ngont.store import shared
+
+    store = Store()
+    data = shared().get(f"release/{release_id}/ontology.ttl")[0] if release_id else file_or_sample("ontology.ttl")
+    store.load(data, format=RdfFormat.TURTLE)
+    return store
 
 
 def sparql(query: str) -> list[dict]:
@@ -22,12 +36,21 @@ def sparql(query: str) -> list[dict]:
         r.raise_for_status()
         return [{k: v["value"] for k, v in row.items()} for row in r.json()["results"]["bindings"]]
 
-    from pyoxigraph import RdfFormat, Store
+    from ngont.release import current_id
 
-    store = Store()
-    store.load(path=str(ROOT / "release" / "ontology.ttl"), format=RdfFormat.TURTLE)
-    res = store.query(query)
+    res = _live(current_id()).query(query)
     return [{v.value: s[v].value for v in res.variables if s[v] is not None} for s in res]
+
+
+NOT_FOUND = "No approved rule is linked to this. That does not mean no rule exists. Send it to a person."
+
+
+@mcp.tool()
+def rules_for_code(code: str, system: str = "cpt") -> dict:
+    """Approved SOP rules for a procedure code on a claim (e.g. 72148). Start here, not with a word search."""
+    end = f"/code/{system.lower()}/{code.strip().upper()}"
+    rows = [r for r in sparql((QUERIES / "rules_for_code.rq").read_text()) if r["procedure"].endswith(end)]
+    return {"found": True, "rules": rows} if rows else {"found": False, "rules": [], "next": NOT_FOUND}
 
 
 @mcp.tool()

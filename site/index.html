@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NG-ONT · SOP to ontology explorer</title>
-<meta name="claude:search" content="Interactive architecture explorer for NG-ONT, a pipeline that turns approved SOP documents, database schemas and source code syntax trees into a reviewed, versioned Turtle ontology. The system is drawn as a transit map: click a station to see what the component is, how to use it and its code, or ride one of seven lines, one for each source plus prompt tuning. Also includes the design choices table, a parser-by-format table, an exploded view of how one sentence becomes a queryable fact, the project repo and a glossary with acronym pop-ups.">
+<meta name="claude:search" content="Interactive architecture explorer for NG-ONT, a pipeline that turns approved SOP documents, database schemas and source code syntax trees into a reviewed, versioned Turtle ontology. The system is drawn as a transit map: click a station to see what the component is, how to use it and its code, or ride one of eight lines, one for each source plus prompt tuning. Also includes the design choices table, a parser-by-format table, an exploded view of how one sentence becomes a queryable fact, the project repo and a glossary with acronym pop-ups.">
 <link rel="icon" type="image/svg+xml" href="./logo.svg?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -888,6 +888,22 @@ th[aria-sort=ascending] .srt,th[aria-sort=descending] .srt{color:var(--ink)}
 .mapcol{container-type:inline-size}
 @container (max-width:900px){.map-head{flex-wrap:wrap}.map-head .legend .opt{display:none}.maptitle{font-size:24px}}
 @media (max-width:1099.98px){.splitter{display:none}}
+
+/* shared storage */
+.lh{background:#4B5563;color:#fff}
+.res.blue{color:#1b3f8f;background:#eaf0fc;border-color:#b3c5ec}
+.hj-more{margin:22px 0 0;font-size:15px;color:var(--ink2)}.hj-more .hj-go{margin-left:6px}
+.ha-w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:48px;align-items:center;margin-top:6px}
+.ha-w .lead{margin:0 0 18px}.ha-why{margin:0;font-size:15px;line-height:1.6;color:var(--ink2);max-width:62ch}
+.ha{display:flex;flex-direction:column;align-items:center;gap:7px;padding:26px 24px;border:1px solid var(--rule2);border-radius:8px;background:#fff;text-align:center}
+.ha i{font-style:normal;color:#555a61;line-height:1}
+.ha-t{padding:8px 18px;border:1px solid var(--rule2);border-radius:999px;font-size:14px;font-weight:500}
+.ha-r{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}
+.ha-s{padding:13px 10px;border:1px solid #7b8088;border-radius:6px;display:flex;flex-direction:column;gap:4px}.ha-s:last-child{border-style:dashed}
+.ha-s b{font-size:15px}.ha-s span{font-size:13px;line-height:1.35;color:var(--ink2)}.ha-s small{margin-top:auto;padding-top:4px;font-size:12.5px;font-weight:600;color:#6b4400}
+.ha-b{width:100%;box-sizing:border-box;padding:16px;border:1px solid #a9cdb6;border-radius:6px;background:#e8f3ec;color:#14532d}.ha-b b{display:block;font:500 21px/1.2 var(--disp)}.ha-b span{font-size:14px}
+.trk{padding-right:10px;gap:6px}.tracks{gap:6px}
+@media (max-width:900px){.ha-w{grid-template-columns:1fr;gap:24px}.ha{padding:18px 12px}.ha-r{gap:6px}.ha-s{padding:10px 6px}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
@@ -913,9 +929,9 @@ th[aria-sort=ascending] .srt,th[aria-sort=descending] .srt{color:var(--ink)}
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-diff.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-docker.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
-<script defer src="./data.js?v=files2"></script>
-<script defer src="./files.js?v=files2"></script>
-<script defer src="./app.js?v=files2"></script>
+<script defer src="./data.js?v=ha1"></script>
+<script defer src="./files.js?v=ha1"></script>
+<script defer src="./app.js?v=ha1"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

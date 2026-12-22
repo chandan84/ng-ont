@@ -4,10 +4,12 @@ Production: docling-serve with RQ workers (API and conversion workers scale sepa
 Dev: in-process Docling. Template spreadsheets go to tables.py instead.
 """
 import base64
+import tempfile
 import time
 from pathlib import Path
 
 from ngont.config import settings
+from ngont.store import read_source
 
 
 def convert_to_markdown(source: str, timeout_s: int = 900) -> str:
@@ -15,7 +17,12 @@ def convert_to_markdown(source: str, timeout_s: int = 900) -> str:
     if settings.docling_serve_url:
         return _convert_remote(source, timeout_s)
     from docling.document_converter import DocumentConverter   # heavy import, dev only
-    return DocumentConverter().convert(source).document.export_to_markdown()
+    if source.startswith(("http://", "https://")):
+        return DocumentConverter().convert(source).document.export_to_markdown()
+    with tempfile.NamedTemporaryFile(suffix=Path(source).suffix) as f:
+        f.write(read_source(source))
+        f.flush()
+        return DocumentConverter().convert(f.name).document.export_to_markdown()
 
 
 def _convert_remote(source: str, timeout_s: int) -> str:
@@ -27,7 +34,7 @@ def _convert_remote(source: str, timeout_s: int) -> str:
     if source.startswith(("http://", "https://")):
         body = {"http_sources": [{"url": source}], "options": options}
     else:
-        data = base64.b64encode(Path(source).read_bytes()).decode()
+        data = base64.b64encode(read_source(source)).decode()
         body = {"file_sources": [{"base64_string": data, "filename": Path(source).name}], "options": options}
 
     task = requests.post(f"{url}/v1/convert/source/async", json=body, headers=headers, timeout=60).json()

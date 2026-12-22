@@ -19,6 +19,7 @@ from pyoxigraph import Literal, NamedNode, Quad
 
 from ngont.config import ROOT, settings
 from ngont.graph import RDF_TYPE, graph_iri, sop
+from ngont.store import read_source
 
 PROFILES = ROOT / "mappings" / "code_profiles.json"
 SQL_START = re.compile(r"^\s*(select|insert|update|delete|merge|with)\b", re.I)
@@ -47,18 +48,45 @@ def string_value(node: dict, p: dict) -> str:
     return "".join(leaf_text(n) for n in walk(node) if n["type"] in p["string_text"])
 
 
-def strings(node: dict, p: dict):
-    """String literals, with "a" + "b" joined so split SQL is read whole."""
+def constants(tree: dict, p: dict) -> dict[str, str]:
+    """Names given a string value exactly once, e.g. AUTH_MISSING = "197"."""
+    found: dict[str, set] = {}
+    for n in walk(tree["root"]):
+        if n["type"] in p.get("constants", {}):
+            name, value = (by_field(n, f) for f in p["constants"][n["type"]])
+            if name and value:
+                found.setdefault(leaf_text(name), set()).add(string_value(value, p) if value["type"] in p["strings"] else None)
+    return {k: v.pop() for k, v in found.items() if len(v) == 1 and None not in v}
+
+
+def strings(node: dict, p: dict, env: dict[str, str], names: bool = False):
+    """Yield (text, complete, used_constants). "a" + "b" and constants are joined, so split SQL is read whole.
+
+    complete is False when part of the text is only known at run time. names=True also resolves a bare constant.
+    """
     if node["type"] in p["concat"]:
-        parts = [string_value(n, p) for n in walk(node) if n["type"] in p["strings"]]
-        if parts:
-            yield "".join(parts)
+        text, complete, used = "", True, set()
+        for c in node.get("children", []):
+            if c.get("text") == c["type"]:                      # the + sign
+                continue
+            got = next(strings(c, p, env, True), None) if c["type"] in p["concat"] + p["strings"] + p["names"] else None
+            if got:
+                text, complete, used = text + got[0], complete and got[1], used | got[2]
+            else:
+                complete = False
+        if text:
+            yield text, complete, used
         return
     if node["type"] in p["strings"]:
-        yield string_value(node, p)
+        yield string_value(node, p), True, set()
+        return
+    if node["type"] in p["names"]:
+        key = re.split(r"[.\s]", leaf_text(node))[-1]
+        if names and key in env:
+            yield env[key], True, {key}
         return
     for c in node.get("children", []):
-        yield from strings(c, p)
+        yield from strings(c, p, env, names)
 
 
 def sql_columns(sql: str, dialect: str | None) -> set[str]:
@@ -68,6 +96,10 @@ def sql_columns(sql: str, dialect: str | None) -> set[str]:
 
     found: set[str] = set()
     for stmt in filter(None, sqlglot.parse(sql, dialect=dialect)):
+        if isinstance(stmt, exp.Create):                     # read the query, not the name being created
+            stmt = stmt.expression
+            if not isinstance(stmt, exp.Expression):
+                continue
         ctes = {c.alias.upper() for c in stmt.find_all(exp.CTE)}
         tables = {t.alias_or_name.upper(): t.name.upper() for t in stmt.find_all(exp.Table) if t.name.upper() not in ctes}
         for col in stmt.find_all(exp.Column):
@@ -78,8 +110,8 @@ def sql_columns(sql: str, dialect: str | None) -> set[str]:
     return found
 
 
-def logic_hash(node: dict, p: dict) -> str:
-    """Hash of the code without comments or layout: same logic, same hash."""
+def logic_hash(node: dict, p: dict, used: dict[str, str] | None = None) -> str:
+    """Hash of the code without comments or layout, plus the constants it relies on: same logic, same hash."""
     h = hashlib.sha256()
 
     def visit(n):
@@ -90,25 +122,60 @@ def logic_hash(node: dict, p: dict) -> str:
             visit(c)
 
     visit(node)
+    for k in sorted(used or {}):
+        h.update(f"{k}={used[k]};".encode())
     return h.hexdigest()[:16]
 
 
-def lift(tree: dict, profiles: dict | None = None) -> dict:
-    """One tree -> {"units": [...], "skipped_sql": n, "parse_errors": n}. Skips are counted, never hidden."""
+def lift_sql(tree: dict) -> dict:
+    """A stand-alone .sql file: one unit per statement, named after the view or table it makes."""
+    import sqlglot
+    from sqlglot import exp
+    from sqlglot.errors import SqlglotError
+
+    text, units, skipped, line = tree["root"]["text"], [], [], 1
+    for n, part in enumerate(re.split(r"(?<=;)", text), 1):
+        first = line + part[: len(part) - len(part.lstrip())].count("\n")
+        line += part.count("\n")
+        if not part.strip(" ;\n\t\r"):
+            continue
+        where = [first, line]
+        try:
+            stmt = sqlglot.parse_one(part.strip().rstrip(";"), dialect=tree.get("sql_dialect"))
+            if isinstance(stmt, exp.Command):                    # procedures and vendor commands: not understood
+                raise SqlglotError("unsupported statement")
+            columns = sql_columns(part, tree.get("sql_dialect"))
+        except SqlglotError:
+            skipped.append(f"{tree['path']} lines {where[0]}-{where[1]}")
+            continue
+        made = stmt.find(exp.Table) if isinstance(stmt, exp.Create) else None
+        units.append({"name": made.name if made else f"statement {n}", "path": tree["path"], "language": "sql", "lines": where,
+                      "codes": [], "columns": sorted(columns), "calls": [], "sops": [], "database": tree.get("database", ""),
+                      "logic_hash": hashlib.sha256(stmt.sql(comments=False).encode()).hexdigest()[:16]})
+    return {"units": units, "skipped_sql": skipped, "parse_errors": 0}
+
+
+def lift(tree: dict, profiles: dict | None = None, shared: dict[str, str] | None = None) -> dict:
+    """One tree -> {"units": [...], "skipped_sql": [places], "parse_errors": n}. Skips are listed, never hidden.
+
+    shared: constants from the repo's other files.
+    """
     from sqlglot.errors import SqlglotError
 
     profiles = profiles or load_profiles()
     lang = tree["language"]
+    if lang == "sql":
+        return lift_sql(tree)
     if lang not in profiles:
         raise ValueError(f"no profile for language '{lang}' in {PROFILES.name}")
     p = {**profiles["defaults"], **profiles[lang]}
     denial, literal, tag = (re.compile(p[k]) for k in ("denial_calls", "code_literal", "sop_tag"))
+    env = {**(shared or {}), **constants(tree, p)}
     units: list[dict] = []
-    skipped = 0
+    skipped: list[str] = []
 
     def facts(node: dict, name: str, comments: list[dict]) -> dict:
-        nonlocal skipped
-        codes, calls, columns = set(), set(), set()
+        codes, calls, columns, used = set(), set(), set(), set()
         for n in walk(node):
             if n["type"] in p["calls"]:
                 target = by_field(n, p["calls"][n["type"]])
@@ -116,17 +183,23 @@ def lift(tree: dict, profiles: dict | None = None) -> dict:
                 calls.add(callee)
                 args = by_field(n, p["arguments"])
                 if args and denial.match(callee):
-                    codes.update([s for s in strings(args, p) if literal.match(s)][:1])
-        for s in strings(node, p):
+                    hit = next((x for x in strings(args, p, env, True) if x[1] and literal.match(x[0])), None)
+                    if hit:
+                        codes.add(hit[0])
+                        used |= hit[2]
+        for s, complete, names in strings(node, p, env, True):
             if SQL_START.match(s):
                 try:
+                    if not complete:
+                        raise SqlglotError("built at run time")
                     columns |= sql_columns(s, tree.get("sql_dialect"))
+                    used |= names
                 except SqlglotError:
-                    skipped += 1
+                    skipped.append(f"{tree['path']} lines {node['lines'][0]}-{node['lines'][1]}")
         notes = " ".join(leaf_text(c) for c in comments + [n for n in walk(node) if n["type"] in p["comments"]])
         return {"name": name, "path": tree["path"], "language": lang, "lines": node["lines"],
                 "codes": sorted(codes), "columns": sorted(columns), "calls": sorted(calls - {""}),
-                "sops": sorted(set(tag.findall(notes))), "logic_hash": logic_hash(node, p),
+                "sops": sorted(set(tag.findall(notes))), "logic_hash": logic_hash(node, p, {k: env[k] for k in used}),
                 "database": tree.get("database", "")}
 
     def visit(node: dict, scope: list[str]):
@@ -154,16 +227,22 @@ def lift(tree: dict, profiles: dict | None = None) -> dict:
 
 def load(paths: list[str | Path]) -> dict:
     """Lift every tree of one repo at one commit."""
-    trees = [json.loads(Path(p).read_text()) for p in paths]
+    trees = [json.loads(read_source(str(p))) for p in paths]
     ids = {(t["repo"], t["commit"]) for t in trees}
     if len(ids) != 1:
         raise ValueError(f"trees must share one repo and commit, got {sorted(ids)}")
     repo, commit = ids.pop()
     profiles = load_profiles()
-    lifted = [lift(t, profiles) for t in trees]
+    env: dict[str, set] = {}
+    for t in trees:
+        if t["language"] in profiles:
+            for k, v in constants(t, {**profiles["defaults"], **profiles[t["language"]]}).items():
+                env.setdefault(k, set()).add(v)
+    shared = {k: next(iter(v)) for k, v in env.items() if len(v) == 1}      # two values for one name: not guessed
+    lifted = [lift(t, profiles, shared) for t in trees]
     return {"doc_id": f"CODE-{repo}", "version": commit, "profile": profiles["version"],
             "units": [u for x in lifted for u in x["units"]],
-            "skipped_sql": sum(x["skipped_sql"] for x in lifted),
+            "skipped_sql": sorted({s for x in lifted for s in x["skipped_sql"]}),
             "parse_errors": sum(x["parse_errors"] for x in lifted)}
 
 

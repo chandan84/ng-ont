@@ -1,0 +1,5 @@
+# Reviewed: which procedure codes each SOP step covers. Sample rows; your policy team owns the real list.
+step_id	code_system	code	reviewer_label
+sop:SOP-PA-003-6ea2bec359	cpt	70551	um-policy
+sop:SOP-PA-003-6ea2bec359	cpt	72148	um-policy
+sop:SOP-PA-003-6ea2bec359	cpt	73721	um-policy

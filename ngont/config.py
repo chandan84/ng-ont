@@ -13,9 +13,7 @@ def _env(name: str, default: str = "") -> str:
 @dataclass(frozen=True)
 class Settings:
     base: str = field(default_factory=lambda: _env("NGONT_BASE_IRI", "https://payer.example/"))
-    release_dir: Path = field(default_factory=lambda: Path(_env("NGONT_RELEASE_DIR", str(ROOT / "release"))))
-    draft_dir: Path = field(default_factory=lambda: Path(_env("NGONT_DRAFT_DIR", str(ROOT / "drafts"))))
-    cache_dir: Path = field(default_factory=lambda: Path(_env("NGONT_CACHE_DIR", str(ROOT / ".cache"))))
+    store: str = field(default_factory=lambda: _env("NGONT_STORE") or str(ROOT / "data"))      # folder or s3://bucket/prefix
     schema: Path = field(default_factory=lambda: ROOT / "schema" / "sop.yaml")
     prompt_file: Path = field(default_factory=lambda: ROOT / "prompts" / "extract.json")
     docling_serve_url: str = field(default_factory=lambda: _env("DOCLING_SERVE_URL"))
@@ -26,6 +24,10 @@ class Settings:
     agg_key: str = field(default_factory=lambda: _env("AGG_KEY"))
     openlineage_url: str = field(default_factory=lambda: _env("OPENLINEAGE_URL"))
     fuseki_url: str = field(default_factory=lambda: _env("FUSEKI_URL", "http://localhost:3030/sop"))
+
+    @property
+    def is_dev(self) -> bool:
+        return not os.environ.get("NGONT_STORE")
 
     @property
     def sop(self) -> str:

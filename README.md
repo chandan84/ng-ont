@@ -8,7 +8,8 @@ Turns approved SOPs, database schemas and source code into a reviewed, versioned
 ## Quick start
 
 ```bash
-cp .env.example .env                 # DB, wiki, LLM gateway, service URLs
+cp .env.example .env                 # NGONT_STORE: a folder for one server, a bucket for several;
+                                     # DB, wiki, LLM gateway, service URLs
 pip install -e ".[all]"
 make test                            # LinkML -> OWL + SHACL, then pytest
 make sample                          # builds release/ from the test fixtures
@@ -29,7 +30,7 @@ curl -X POST localhost:8000/run-code -H 'content-type: application/json' \
 - Pass every parsed file of the repo at that commit. A file left out reads as removed code.
 - Set your own denial functions in `mappings/code_profiles.json` (`denial_calls`). Add a profile per language.
 - "implemented" means a reviewer approved the link. It does not prove the code is correct.
-- Codes held in constants or variables and dynamic SQL are not read yet; neither are stand-alone SQL files.
+- Constants are followed, also across files, and stand-alone `.sql` files are read. SQL built at run time and stored-procedure bodies cannot be read safely; `skipped_sql` lists where they are.
 
 ## Outputs
 
@@ -39,6 +40,7 @@ curl -X POST localhost:8000/run-code -H 'content-type: application/json' \
 | `release/ontology.trig` | Full history: one named graph per SOP version, plus a PROV-O registry graph |
 | `schema/sop.owl.ttl`, `schema/sop.shacl.ttl` | Generated from `schema/sop.yaml` |
 | `mappings/claims.sssom.tsv` | Approved SOP-term ↔ database-column mappings |
+| `mappings/service_codes.tsv` | Reviewed procedure codes for each SOP step. Sample rows: your policy team owns the real list |
 | `mappings/code_links.sssom.tsv` | Approved links from code to the SOP step it implements |
 
 ## Flow
@@ -46,12 +48,20 @@ curl -X POST localhost:8000/run-code -H 'content-type: application/json' \
 ```
 approval webhook -> n8n -> POST /run      parse (docling-serve) -> extract (LangExtract + cache)
                                           -> align (OntoAligner) -> SHACL -> diff vs current graph
-reviewer decision -> n8n -> POST /publish new named graph + PROV-O -> SHACL -> TriG + Turtle
-                                          -> OpenLineage event -> save_release.sh (Git commit + push) -> Fuseki reload
+reviewer decision -> n8n -> POST /publish new named graph + PROV-O + approver -> SHACL -> new release in the shared store
+                                          -> OpenLineage event -> saver copies it to a private Git repo; fuseki-sync loads it
 merge to main    -> n8n -> POST /run-code CST (JSON) -> CodeUnit facts (no LLM) -> SHACL -> diff + proposed SOP links
                                           -> same review and /publish as SOPs
-nightly          -> n8n -> db_scan.sh -> POST /align
+nightly          -> n8n -> db_scan.sh -> POST /drift (what changed, what it touches) -> POST /align
 weekly (optional)-> make optimize (DSPy GEPA) -> PR -> CI eval gate
+```
+
+## After changing a mapping
+
+Mappings are reviewed in Git, then copied to the shared store:
+
+```bash
+python -m ngont.store put mappings/service_codes.tsv mappings/service_codes.tsv
 ```
 
 ## Layout

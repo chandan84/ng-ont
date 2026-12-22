@@ -1,20 +1,44 @@
-"""Export approved auth rules + mapped columns as CSV for configuration change control."""
+"""Export approved rules as CSV for your rules engine's change control.
+
+python -m agents.export_rules auth   > auth_rules.csv
+python -m agents.export_rules filing > filing_limits.csv
+"""
 import csv
 import sys
 
-from agents.mcp_server import sparql
+from agents.mcp_server import QUERIES, sparql
 
-QUERY = """
+AUTH = """
 PREFIX sop:  <https://payer.example/sop/>
 PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-SELECT ?step ?text ?code ?column WHERE {
-  ?step a sop:Step ; sop:requires_auth true ; sop:text ?text .
+SELECT ?step ?text ?code ?procedure ?column ?source WHERE {
+  ?step a sop:Step ; sop:requires_auth true ; sop:text ?text ; sop:source_span ?source .
   OPTIONAL { ?step sop:cites_code ?code }
+  OPTIONAL { ?step sop:applies_to ?p . BIND(REPLACE(STR(?p), "^.*/code/", "") AS ?procedure) }
   OPTIONAL { ?step sop:mentions ?term . ?term skos:exactMatch ?column }
-}"""
+} ORDER BY ?step ?procedure"""
+FIELDS = {"auth": ["step", "text", "code", "procedure", "column", "source"],
+          "filing": ["lob", "max_days", "counted_from", "carc", "effective_from", "source", "approved_by", "approved_at"]}
+
+
+def filing_rows() -> list[dict]:
+    """All versions, because an old claim is judged by the limit in force on its date of service."""
+    from pyoxigraph import RdfFormat, Store
+
+    from ngont.release import file_or_sample
+
+    store = Store()
+    store.load(file_or_sample("ontology.trig"), format=RdfFormat.TRIG)
+    res = store.query((QUERIES / "filing_limits.rq").read_text())
+    return [{v.value: s[v].value for v in res.variables} for s in res]
+
+
+def main(kind: str = "auth") -> None:
+    writer = csv.DictWriter(sys.stdout, fieldnames=FIELDS[kind])
+    writer.writeheader()
+    for row in filing_rows() if kind == "filing" else sparql(AUTH):
+        writer.writerow({k: row.get(k, "") for k in FIELDS[kind]})
+
 
 if __name__ == "__main__":
-    writer = csv.DictWriter(sys.stdout, fieldnames=["step", "text", "code", "column"])
-    writer.writeheader()
-    for row in sparql(QUERY):
-        writer.writerow({k: row.get(k, "") for k in writer.fieldnames})
+    main(*sys.argv[1:2])
