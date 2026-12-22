@@ -3,6 +3,40 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix sop: <https://payer.example/sop/> .
 @prefix ngont: <https://w3id.org/ngont/> .
+sop:CODE-um-edits-08d4032cdd sop:implements sop:SOP-PA-003-6ea2bec359 .
+sop:CODE-um-edits-9f7aeccd12 sop:calls sop:CODE-um-edits-66c25f4202 ;
+	sop:source_span "CODE-um-edits v3f2a9c1 src/auth_expiry.py lines 11-13" ;
+	sop:logic_hash "00c7e59c3f80f0a1" ;
+	sop:language "python" ;
+	sop:label "send_expiry_letters" ;
+	a sop:CodeUnit .
+sop:CODE-um-edits-66c25f4202 sop:uses_column <https://payer.example/db/oracle/UM_AUTH.AUTH_ID> , <https://payer.example/db/oracle/UM_AUTH.AUTH_EXPIRY_DT> ;
+	sop:source_span "CODE-um-edits v3f2a9c1 src/auth_expiry.py lines 4-8" ;
+	sop:logic_hash "8d60952a81fe3ab7" ;
+	sop:language "python" ;
+	sop:label "expiring_auths" ;
+	a sop:CodeUnit .
+sop:CODE-um-edits-73c787c7c1 sop:cites_code "16" ;
+	sop:source_span "CODE-um-edits v3f2a9c1 src/PriorAuthEdit.java lines 28-33" ;
+	sop:logic_hash "dd8250f55f54576f" ;
+	sop:language "java" ;
+	sop:label "PriorAuthEdit.requireReferringProvider" ;
+	a sop:CodeUnit .
+sop:CODE-um-edits-f1994c8d86 sop:uses_column <https://payer.example/db/oracle/UM_AUTH_RULE.CPT> ;
+	sop:source_span "CODE-um-edits v3f2a9c1 src/PriorAuthEdit.java lines 23-25" ;
+	sop:logic_hash "439c751a4478aa8a" ;
+	sop:language "java" ;
+	sop:label "PriorAuthEdit.needsAuth" ;
+	a sop:CodeUnit .
+sop:CODE-um-edits-08d4032cdd sop:calls sop:CODE-um-edits-f1994c8d86 ;
+	sop:mentions_sop "SOP-PA-003" ;
+	sop:uses_column <https://payer.example/db/oracle/UM_AUTH.MEMBER_ID> , <https://payer.example/db/oracle/UM_AUTH.EXP_DT> , <https://payer.example/db/oracle/UM_AUTH.EFF_DT> , <https://payer.example/db/oracle/UM_AUTH.CPT> , <https://payer.example/db/oracle/UM_AUTH.AUTH_ID> ;
+	sop:cites_code "197" ;
+	sop:source_span "CODE-um-edits v3f2a9c1 src/PriorAuthEdit.java lines 9-21" ;
+	sop:logic_hash "29a93141e9efa3fa" ;
+	sop:language "java" ;
+	sop:label "PriorAuthEdit.requirePriorAuth" ;
+	a sop:CodeUnit .
 sop:AuthExpirationDate skos:exactMatch <https://payer.example/db/oracle/UM_AUTH.AUTH_EXPIRY_DT> .
 sop:PriorAuthorizationNumber skos:exactMatch <https://payer.example/db/oracle/UM_AUTH.AUTH_ID> .
 sop:SOP-PA-003-948915a4de sop:source_span "SOP-PA-003 v3 §4. Procedure chars 190-207" ;

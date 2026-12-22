@@ -5,11 +5,11 @@ services:
     env_file: .env
     command: uvicorn ngont.api:app --host 0.0.0.0 --port 8000
     ports: ["8000:8000"]
-    volumes: ["./release:/app/release", "./mappings:/app/mappings", "./drafts:/app/drafts", "./.cache:/app/.cache"]
+    volumes: ["./release:/app/release", "./mappings:/app/mappings", "./drafts:/app/drafts", "./trees:/app/trees:ro", "./.cache:/app/.cache"]
     depends_on: [docling]
 
   redis:
-    image: docker.io/library/redis:7-alpine
+    image: docker.io/valkey/valkey:8-alpine   # open-source Redis replacement; same protocol and redis:// URL
 
   docling:                                  # API: enqueues conversion jobs
     image: quay.io/docling-project/docling-serve

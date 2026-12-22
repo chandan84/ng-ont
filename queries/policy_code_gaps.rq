@@ -1,0 +1,20 @@
+# Where approved policy and running code agree, and where one is missing the other.
+# "implemented" means a reviewer approved the link. It does not prove the code is correct.
+PREFIX sop: <https://payer.example/sop/>
+SELECT ?status ?code ?policy ?policy_span ?unit ?unit_span WHERE {
+  {
+    ?u a sop:CodeUnit ; sop:implements ?s ; sop:label ?unit ; sop:source_span ?unit_span .
+    ?s sop:text ?policy ; sop:source_span ?policy_span .
+    OPTIONAL { ?s sop:cites_code ?code . ?u sop:cites_code ?code }
+    BIND("implemented" AS ?status)
+  } UNION {
+    ?s a sop:Step ; sop:cites_code ?code ; sop:text ?policy ; sop:source_span ?policy_span .
+    FILTER NOT EXISTS { ?any sop:implements ?s ; sop:cites_code ?code }
+    BIND("policy without code" AS ?status)
+  } UNION {
+    ?u a sop:CodeUnit ; sop:cites_code ?code ; sop:label ?unit ; sop:source_span ?unit_span .
+    FILTER NOT EXISTS { ?u sop:implements ?any . ?any sop:cites_code ?code }
+    BIND("code without policy" AS ?status)
+  }
+}
+ORDER BY ?status ?code

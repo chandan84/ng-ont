@@ -1,0 +1,9 @@
+# Code that uses each database column, directly or through a call, and the SOP step it implements.
+PREFIX sop: <https://payer.example/sop/>
+SELECT DISTINCT ?column ?unit ?reach ?unit_span ?policy_span WHERE {
+  ?user sop:uses_column ?column .
+  ?u sop:calls* ?user ; sop:label ?unit ; sop:source_span ?unit_span .
+  OPTIONAL { ?u sop:implements ?s . ?s sop:source_span ?policy_span }
+  BIND(IF(EXISTS { ?u sop:uses_column ?column }, "direct", "through a call") AS ?reach)
+}
+ORDER BY ?column ?reach ?unit

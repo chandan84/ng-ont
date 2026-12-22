@@ -1,10 +1,13 @@
-"""Release store: every approved SOP version kept as its own named graph.
+"""Release store: every approved SOP version and code commit kept as its own named graph.
 
 release/ontology.trig   full history: all versions + registry (PROV-O)   <- source of truth
 release/ontology.ttl    current view: union of each SOP's current version (the Turtle deliverable)
 
 pyoxigraph (Rust) does the merge, diff and serialization in-process, much faster than pure-Python rdflib.
 """
+import fcntl
+import os
+from contextlib import contextmanager
 from pathlib import Path
 
 from pyoxigraph import Literal, NamedNode, Quad, RdfFormat, Store, Triple, serialize
@@ -20,6 +23,16 @@ PREFIXES = {
     "xsd": "http://www.w3.org/2001/XMLSchema#",
     "ngont": NGONT,
 }
+
+
+@contextmanager
+def publish_lock(release_dir: Path | None = None):
+    """One publisher at a time on this host. Several API hosts need a shared lock instead (Postgres)."""
+    d = release_dir or settings.release_dir
+    d.mkdir(parents=True, exist_ok=True)
+    with (d / ".lock").open("w") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
 
 
 def open_store(release_dir: Path | None = None) -> Store:
@@ -58,6 +71,8 @@ def publish(store: Store, doc_id: str, version: str, draft: list[Quad], prov: li
     """Add the approved part of a draft as a new named graph and make it the current version."""
     g = graph_iri(doc_id, version)
     keep = [q for q in draft if approved is None or str(q.subject.value) in approved]
+    dropped = {q.subject for q in draft} - {q.subject for q in keep}
+    keep = [q for q in keep if not (q.object in dropped and q.predicate.value == settings.sop + "calls")]
     for q in keep:
         store.add(Quad(q.subject, q.predicate, q.object, g))
     for q in prov:
@@ -102,7 +117,9 @@ def current_triples(store: Store) -> list[Triple]:
 def write(store: Store, release_dir: Path | None = None) -> dict:
     d = release_dir or settings.release_dir
     d.mkdir(parents=True, exist_ok=True)
-    store.dump(str(d / "ontology.trig"), RdfFormat.TRIG, prefixes=PREFIXES)
+    store.dump(str(d / ".ontology.trig"), RdfFormat.TRIG, prefixes=PREFIXES)
     triples = current_triples(store)
-    serialize(triples, str(d / "ontology.ttl"), RdfFormat.TURTLE, prefixes=PREFIXES)
+    serialize(triples, str(d / ".ontology.ttl"), RdfFormat.TURTLE, prefixes=PREFIXES)
+    for name in ("ontology.trig", "ontology.ttl"):          # swap in whole files: readers never see half a release
+        os.replace(d / f".{name}", d / name)
     return {"graphs": len(current_graphs(store)), "triples": len(triples)}

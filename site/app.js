@@ -17,12 +17,13 @@ const D = window.NGONT_DATA;
 const FILES = window.NGONT_FILES || {};
 const COMP = Object.fromEntries(D.components.map(c => [c.id, c]));
 const TIER = Object.fromEntries(D.tiers.map(t => [t.k, t]));
-const SHORT = { sop: "SOP file", db: "Database", wiki: "Wiki", codes: "Code sets", sheet: "Spreadsheet", tune: "Tuning" };
-const TRACKS = ["sop", "db", "wiki", "codes", "sheet", "tune"].filter(k => D.tracks[k]);
+const SHORT = { sop: "SOP file", db: "Database", wiki: "Wiki", codes: "Code sets", sheet: "Sheet", code: "Code", tune: "Tuning" };
+const TRACKS = ["sop", "db", "wiki", "codes", "sheet", "code", "tune"].filter(k => D.tracks[k]);
 const TRACK_UI = {
   sop:  { letter: "A", cls: "la", color: "#F2B705", on: "#0c0c0d" },
   db:   { letter: "B", cls: "lb", color: "#1F4FB8", on: "#ffffff" },
   tune: { letter: "C", cls: "lc", color: "#8A2F3B", on: "#ffffff" },
+  code: { letter: "G", cls: "lg", color: "#A8327D", on: "#ffffff" },
   wiki: { letter: "D", cls: "ld", color: "#1F7A6B", on: "#ffffff" },
   codes:{ letter: "E", cls: "le", color: "#6A4FA3", on: "#ffffff" },
   sheet:{ letter: "F", cls: "lf", color: "#C0561B", on: "#ffffff" }
@@ -152,6 +153,7 @@ const S = {
   repoFile: FILES["README.md"] ? "README.md" : Object.keys(FILES)[0], repoClosed: new Set(),
   glossQ: "", glossGroup: "All", glossFocus: null, upArea: "All",
   an: { stage: 0, playing: false, sc: 0 },
+  tx: { mode: "all", unit: 0, sel: null },
   zoom: { k: 1, x: 0, y: 0, user: false }, sheet: false
 };
 
@@ -196,19 +198,19 @@ function fromHash() {
 /* ============================================================
    3  Map geometry and edge routing
    ============================================================ */
-const G = { CW: 206, LEFT: 12, H: 30, P: 46, TOP0: 80, BOT0: 426, CORR_TOP: 48, CORR_BOT: 642,
-            W: 1092, HT: 662, ZT: [6, 292], ZB: [352, 654], CHAN: 322, MARGIN: 24, STEP: 7 };
+const G = { CW: 206, LEFT: 12, H: 30, P: 43, TOP0: 78, BOT0: 456, CORR_TOP: 48, CORR_BOT: 660,
+            W: 1092, HT: 676, ZT: [6, 320], ZB: [380, 670], CHAN: 350, MARGIN: 24, STEP: 7 };
 /* id -> [screen column, row]. Top band flows left to right (tiers 1-4), bottom band right to left (tiers 5-8). */
 const LAYOUT = {
-  "code-sets": [0, 0], "sop-files": [0, 1], "wiki": [0, 2], "databases": [0, 4],
+  "code-sets": [0, 0], "sop-files": [0, 1], "wiki": [0, 2], "code-repo": [0, 3], "databases": [0, 4],
   "approval": [1, 1], "n8n": [1, 2], "secrets": [1, 3],
-  "docling": [2, 0], "tables": [2, 1.5], "schemacrawler": [2, 3], "ontop": [2, 4],
-  "linkml": [3, 1], "cache": [3, 2], "litellm": [3, 3],
+  "docling": [2, 0], "tables": [2, 1], "code-tree": [2, 2], "schemacrawler": [2, 4], "ontop": [2, 5],
+  "linkml": [3, 1], "code-lift": [3, 2], "cache": [3, 3], "litellm": [3, 4],
   "gepa": [4, 1], "langextract": [4, 2], "align": [4, 3],
   "shacl": [4, 0], "eval": [4, 1], "drift": [4, 3],
   "draft": [3, 2], "reviewers": [3, 3],
   "release": [2, 2], "git": [2, 3], "fuseki": [2, 4],
-  "lineage": [1, 1], "rules": [1, 2], "unity": [1, 3],
+  "gaps": [1, 0], "lineage": [1, 1], "rules": [1, 2], "unity": [1, 3],
   "agents": [0, 3], "search": [0, 4]
 };
 const TIER_COLS = { 1: [0, 0], 2: [1, 1], 3: [2, 2], 4: [3, 4], 5: [4, 4], 6: [3, 3], 7: [2, 2], 8: [0, 1] };
@@ -644,7 +646,7 @@ function introHTML() {
   const newN = D.components.filter(c => c.tag === "new").length, upN = D.components.filter(c => c.tag === "upgraded").length;
   return '<div class="ip"><span class="micro">How to read this map</span><h2 class="disp">Follow one SOP from approval to answer</h2>' +
     '<ul class="howto"><li>Each station is a component. Select one to see what it is, how to use it and its code.</li>' +
-    "<li>Connectors stay hidden until you ride a line. Each one draws in as the token passes.</li><li>Every source has its own line: A SOP files, B databases, D wiki pages, E code sets, F spreadsheets. Line C is the prompt-tuning feedback loop.</li><li>Turn on All connections to see every link at once, then select a station to isolate its own links.</li>" +
+    "<li>Connectors stay hidden until you ride a line. Each one draws in as the token passes.</li><li>Every source has its own line: A SOP files, B databases, D wiki pages, E code sets, F spreadsheets, G source code. Line C is the prompt-tuning feedback loop.</li><li>Turn on All connections to see every link at once, then select a station to isolate its own links.</li>" +
     "<li>The colored lines are guided rides. A token travels the line and shows what each step passes along.</li>" +
     "<li>A station with a double ring sits on more than one line. Colored dots under a station name its lines.</li>" +
     "<li>The top band builds the ontology (tiers 1 to 4). The bottom band checks, reviews, publishes and uses it (tiers 5 to 8).</li></ul>" +
@@ -750,7 +752,7 @@ function closeSheet() { if (!S.sheet) return; S.sheet = false; applySheet(); }
    7  Views
    ============================================================ */
 /* ---- upgrades ---- */
-const UP_COMP = [[/GEPA/, "gepa"], [/OntoAligner/, "align"], [/OpenLineage/, "lineage"], [/Unity/, "unity"], [/MCP/, "agents"], [/docling/i, "docling"], [/cache/i, "cache"]];
+const UP_COMP = [[/GEPA/, "gepa"], [/OntoAligner/, "align"], [/OpenLineage/, "lineage"], [/Unity/, "unity"], [/MCP/, "agents"], [/docling/i, "docling"], [/cache/i, "cache"], [/CST/, "code-tree"], [/SQLGlot/, "code-lift"], [/SOP-to-code/, "gaps"], [/publisher/, "release"]];
 function lvl(v) { return { High: 3, Medium: 2, Low: 1 }[v] || 0; }
 
 /* ============================================================
@@ -811,7 +813,7 @@ function renderHome() {
   '<div class="home">' +
   '<header class="hh"><div class="hh-copy">' +
     '<h1 class="hh-t rv" style="--d:80ms">Approved procedures, turned into a <em>governed</em> ontology.</h1>' +
-    '<p class="hh-d rv" style="--d:160ms">' + A("Every approved SOP, wiki page and database schema becomes reviewed, versioned Turtle. Every fact traces back to the sentence it came from, and nothing ships until a person approves it.") + '</p>' +
+    '<p class="hh-d rv" style="--d:160ms">' + A("Every approved SOP, wiki page, database schema and code merge becomes reviewed, versioned Turtle. Every fact traces back to the sentence or line it came from, and nothing ships until a person approves it.") + '</p>' +
     '<div class="hh-cta rv" style="--d:240ms"><button type="button" class="cta" data-view="map">Explore the architecture <span aria-hidden="true">→</span></button>' +
     '<button type="button" class="cta ghost" data-ride="sop"><span class="pip la">A</span>Follow one SOP</button>' +
     '<a class="cta link" href="' + GITHUB + '" target="_blank" rel="noopener noreferrer">Source on GitHub ↗</a></div>' +
@@ -819,10 +821,15 @@ function renderHome() {
   '<section class="hn"><div><b>' + D.components.length + '</b><span>components on the map</span></div><div><b>' + ups + '</b><span>open-source projects reused</span></div><div><b>' + D.formats.length + '</b><span>input formats read</span></div><div><b>1</b><span>output: reviewed Turtle</span></div></section>' +
   '<section class="hsec"><div class="hsec-h"><span class="micro">The pipeline</span><h2>Eight stages, from source to answer</h2><p>' + A("The top half builds the ontology. The bottom half checks it, puts it in front of reviewers, releases it, and serves it to agents, rules and people. Select any component to open it on the map.") + '</p></div>' +
   '<ol class="hstages">' + stages + '</ol></section>' +
+  '<section class="hsec"><div class="hsec-h"><span class="micro">Policy and code</span><h2>Does the code do what the SOP says?</h2><p>' + A("Source code goes through the same pipeline as SOPs, as a syntax tree. That puts the rule and the program that runs it in one graph, so they can be compared.") + '</p></div>' +
+  '<div class="hgap rv"><div class="tbl-wrap"><table class="t"><thead><tr><th>Approved SOP</th><th>Denial code</th><th>Code</th><th>Result</th></tr></thead><tbody>' +
+  '<tr><td data-l="SOP">Obtain prior authorization before scheduling an outpatient MRI</td><td class="mono">197</td><td class="mono">requirePriorAuth<small>lines 9–21</small></td><td><span class="res ok">Implemented</span></td></tr>' +
+  '<tr><td class="none">No SOP covers this</td><td class="mono">16</td><td class="mono">requireReferringProvider<small>lines 28–33</small></td><td><span class="res no">Code without policy</span></td></tr></tbody></table></div>' +
+  '<div class="hgap-f"><p>Real output of <code>policy_code_gaps.rq</code> on the sample release.</p><div class="hh-cta"><button type="button" class="cta ghost" data-ride="code"><span class="pip lg">G</span>Follow a code merge</button><button type="button" class="cta link" data-scen="code">See the worked example</button><button type="button" class="cta link" data-tree-open>Explore the syntax tree</button></div></div></div></section>' +
   '<section class="hsec"><div class="hsec-h"><span class="micro">Guided rides</span><h2>A line for every source</h2><p>Each line is a narrated walkthrough. A token travels stop to stop and shows exactly what is passed along, with real inputs and code.</p></div>' +
-  '<div class="hjs">' + rides + '</div></section>' +
+  '<div class="hjs">' + rides + '<article class="hj rv hj-all"><h3>Every connection</h3><p>See all links on one map, then select a station to isolate its own.</p><button type="button" class="hj-go" data-all-open>Open the full map <span aria-hidden="true">→</span></button></article></div></section>' +
   '<section class="hq"><blockquote class="rv">Schema first. Grounded in the source text. <em>Nothing ships without a human.</em></blockquote>' +
-  '<div class="hp">' + [["Schema first", "LinkML defines the classes once; OWL and SHACL shapes are generated from it."], ["Grounded", "Every extracted fact carries the character span it came from."], ["Gated", "SHACL and an eval gate block bad output before a reviewer sees it."], ["Versioned", "Each SOP version is its own named graph with PROV-O provenance."]]
+  '<div class="hp">' + [["Schema first", "LinkML defines the classes once; OWL and SHACL shapes are generated from it."], ["Grounded", "Every fact carries the characters or code lines it came from."], ["Gated", "SHACL and an eval gate block bad output before a reviewer sees it."], ["Versioned", "Each SOP version and code commit is its own named graph with PROV-O provenance."]]
       .map((x, i) => '<div class="rv" style="--d:' + (i * 70) + 'ms"><h3>' + esc(x[0]) + '</h3><p>' + A(x[1]) + '</p></div>').join("") + '</div></section>' +
   '<footer class="hf"><h2>See how it fits together.</h2><div class="hh-cta"><button type="button" class="cta" data-view="map">Open the map <span aria-hidden="true">→</span></button><button type="button" class="cta ghost" data-view="anatomy">Anatomy of a fact</button><button type="button" class="cta ghost" data-view="formats">Parsers by format</button></div></footer>' +
   '</div>';
@@ -848,7 +855,16 @@ function renderUpgrades() {
       const m = UP_COMP.find(x => x[0].test(u.n));
       return '<tr><td class="num" data-l="Order">' + pad2(u.order) + '</td><td class="nm" data-l="Choice">' + esc(u.n) + (m ? '<div style="margin-top:6px">' + compChip(m[1]) + "</div>" : "") + '</td><td data-l="Area">' + esc(u.area) + '</td><td data-l="What it does" style="min-width:260px">' + A(u.what) + '</td><td data-l="Impact">' + meter(u.impact) + '</td><td data-l="Effort">' + meter(u.effort) + '</td><td data-l="Status"><span class="' + (u.status === "adopted" ? "st-ad" : "st-wa") + '">' + (u.status === "adopted" ? "In use" : "Watching") + '</span></td><td data-l="Sources">' +
         (u.src.length ? '<div class="srcs">' + u.src.map(s => '<a href="' + esc(s[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(s[0]) + "</a>").join("") + "</div>" : '<span class="pdesc">None listed</span>') + "</td></tr>";
-    }).join("") + "</tbody></table></div></div></div>";
+    }).join("") + "</tbody></table></div></div>" + storageHTML() + "</div>";
+}
+function storageHTML() {
+  const X = D.storage, cls = { "In use": "ok", Next: "mid", Optional: "mid", No: "no" };
+  return '<div class="tile" id="storage"><div class="tilehead"><h2 class="disp">Where the data lives</h2></div><p class="lead tx-lead">' + A(X.lead) + "</p>" +
+    '<div class="tbl-wrap"><table class="t cards"><thead><tr><th>Data</th><th>Stored in</th><th>Why there</th><th>If lost</th></tr></thead><tbody>' +
+    X.rows.map(r => '<tr><td class="nm" data-l="Data">' + esc(r[0]) + '</td><td data-l="Stored in">' + A(r[1]) + '</td><td data-l="Why there">' + A(r[2]) + '</td><td data-l="If lost">' + A(r[3]) + "</td></tr>").join("") + "</tbody></table></div>" +
+    '<h3 class="disp st-h">Do you need another database?</h3><div class="tbl-wrap"><table class="t cards"><thead><tr><th>Database</th><th>Verdict</th><th>Answer</th><th>Add it when</th></tr></thead><tbody>' +
+    X.stores.map(r => '<tr><td class="nm" data-l="Database">' + esc(r[0]) + '</td><td data-l="Verdict"><span class="res ' + cls[r[1]] + '">' + esc(r[1]) + '</span></td><td data-l="Answer">' + A(r[2]) + '</td><td data-l="Add it when">' + A(r[3]) + "</td></tr>").join("") + "</tbody></table></div>" +
+    '<div class="srcs st-src">' + X.src.map(x => '<a href="' + esc(x[1]) + '" target="_blank" rel="noopener noreferrer">' + esc(x[0]) + "</a>").join("") + "</div></div>";
 }
 
 /* ---- formats ---- */
@@ -856,7 +872,49 @@ function renderFormats() {
   $("#view-formats").innerHTML = '<div class="pg"><div class="tile"><div class="tilehead"><h2 class="disp">Parsers by format</h2></div><p class="lead" style="font-size:15.5px;margin-bottom:18px">Every input format and the tool that reads it. Select a tool to find it on the map.</p>' +
     '<div class="tbl-wrap"><table class="t cards"><thead><tr><th>Type</th><th>Format</th><th>Tool</th><th>Alternative or fallback</th><th>Note</th></tr></thead><tbody>' +
     D.formats.map(f => '<tr><td data-l="Type"><span class="fmtbadge">' + esc(f[0]) + '</span></td><td class="nm" data-l="Format">' + esc(f[1]) + '</td><td data-l="Tool"><div class="tools">' + f[2].map(id => compChip(id)).join("") + '</div></td><td data-l="Alternative or fallback">' + (f[3] && f[3] !== "—" ? A(f[3]) : "—") + '</td><td data-l="Note">' + A(f[4]) + "</td></tr>").join("") +
-    "</tbody></table></div></div></div>";
+    '</tbody></table></div></div><div class="tile" id="treeX"></div></div>';
+  renderTreeX();
+}
+
+/* ---- syntax tree explorer: source, tree and facts of one real method, linked by position ---- */
+function txNodes(n, depth, out, unit) {
+  const inUnit = n.span[0] >= unit.span[0] && n.span[1] <= unit.span[1];
+  if (inUnit) out.push({ n, depth });
+  (n.children || []).forEach(c => txNodes(c, inUnit ? depth + 1 : 0, out, unit));
+  return out;
+}
+const isToken = n => n.text !== undefined && n.text === n.type;          // punctuation and keywords
+const isComment = n => /comment/.test(n.type);
+function renderTreeX(jump) {
+  const T = window.NGONT_TREE, el = $("#treeX");
+  if (!T || !el) return;
+  const u = T.units[S.tx.unit], ast = S.tx.mode === "ast";
+  const all = txNodes(T.root, 0, [], u), kept = all.filter(x => !isToken(x.n) && !isComment(x.n)), list = ast ? kept : all;
+  const facts = u.facts, sel = S.tx.sel ? S.tx.sel.split("-").map(Number) : null;
+  const near = (a, b) => sel && a < sel[1] && b > sel[0];
+  const keep = { t: ($(".tx-tree", el) || {}).scrollTop || 0, w: ($(".tx-tree", el) || {}).scrollLeft || 0 };
+  // source, with line numbers and the selected range marked
+  let pos = u.span[0]; const line0 = u.lines[0];
+  const src = T.source.slice(u.span[0], u.span[1]).split("\n").map((l, i) => {
+    const a = pos, b = pos + l.length; pos = b + 1;
+    const s = sel ? clamp(sel[0], a, b) - a : 0, e = sel ? clamp(sel[1], a, b) - a : 0;
+    return '<div class="tx-l"><i>' + (line0 + i) + "</i><span>" + (e > s ? esc(l.slice(0, s)) + "<mark>" + esc(l.slice(s, e)) + "</mark>" + esc(l.slice(e)) : esc(l) || " ") + "</span></div>";
+  }).join("");
+  const rows = list.map(x => { const n = x.n, k = n.span[0] + "-" + n.span[1], on = sel && n.span[0] >= sel[0] && n.span[1] <= sel[1];
+    return '<button type="button" class="tx-n' + (on ? " on" : "") + (isToken(n) ? " tok" : "") + (isComment(n) ? " com" : "") + '" data-txs="' + k + '" style="--d:' + x.depth + '">' + (n.field ? "<em>" + esc(n.field) + ":</em> " : "") + "<b>" + esc(n.type) + "</b>" + (n.text !== undefined && !isToken(n) ? " <q>" + esc(n.text.length > 46 ? n.text.slice(0, 44) + "…" : n.text) + "</q>" : "") + "</button>"; }).join("");
+  el.innerHTML = '<div class="tilehead"><h2 class="disp">From syntax tree to facts</h2><span class="sp"></span><div class="segctl" role="group" aria-label="Method">' +
+      T.units.map((x, i) => '<button type="button" data-txu="' + i + '" aria-pressed="' + (i === S.tx.unit) + '">' + esc(x.name.split(".").pop()) + "</button>").join("") + "</div></div>" +
+    '<p class="lead tx-lead">' + A("One real method from the sample repo. Select a fact or a tree node to see the same place in all three panels.") + "</p>" +
+    '<div class="txx"><section><header><b>1. Source</b><span>' + esc(T.path) + "</span></header><div class=\"tx-src\" tabindex=\"0\" aria-label=\"Source code\">" + src + "</div></section>" +
+    '<section><header><b>2. Tree</b><div class="tx-mode" role="group" aria-label="Tree detail"><button type="button" data-tx="all" aria-pressed="' + !ast + '">CST · ' + all.length + '</button><button type="button" data-tx="ast" aria-pressed="' + ast + '">AST view · ' + kept.length + "</button></div></header><div class=\"tx-tree\">" + rows + "</div></section>" +
+    '<section><header><b>3. Facts</b><span>' + facts.length + ' kept</span></header><div class="tx-facts">' +
+      facts.map(f => { const k = f.span[0] + "-" + f.span[1]; return '<button type="button" data-txs="' + k + '" aria-pressed="' + (S.tx.sel === k) + '"><small>' + esc(f.k) + "</small><span>" + esc(f.v) + "</span></button>"; }).join("") + "</div></section></div>" +
+    '<p class="tx-note">' + (ast ? A("The AST view hides punctuation, keywords and comments. The logic stays, but any SOP named in a comment is lost. That is why the pipeline takes the CST.") : A("The CST keeps every token and comment, so a fact can cite its exact lines. Only the facts on the right enter the ontology.")) + "</p>";
+  const tree = $(".tx-tree", el); tree.scrollTop = keep.t; tree.scrollLeft = keep.w;
+  if (jump && sel) { const h = $(".tx-n.on", tree), m = $("mark", el);
+    if (h) tree.scrollTop = h.offsetTop - tree.clientHeight / 3;
+    if (m) { const sc = $(".tx-src", el); sc.scrollTop = m.offsetTop - sc.clientHeight / 3; }
+    const b = $('[data-txs="' + S.tx.sel + '"]', el); if (b) b.focus({ preventScroll: true }); }
 }
 
 /* ---- anatomy: exploded view ---- */
@@ -1060,6 +1118,12 @@ function initEvents() {
     if ((b = q("[data-gl]"))) { openGloss(b.dataset.gl); return; }
     if (!q("#pop")) hidePop();
     if ((b = q("[data-copy]"))) { doCopy(b); return; }
+    if ((b = q("[data-scen]"))) { S.an.sc = D.anatomy.scenarios.findIndex(x => x.id === b.dataset.scen); S.an.stage = 0; go("anatomy"); return; }
+    if (q("[data-tree-open]")) { go("formats"); requestAnimationFrame(() => scrollToEl($("#treeX"), "start")); return; }
+    if (q("[data-all-open]")) { document.body.classList.add("allconn"); $("#allConn").setAttribute("aria-pressed", "true"); go("map"); return; }
+    if ((b = q("[data-tx]"))) { S.tx.mode = b.dataset.tx; renderTreeX(); return; }
+    if ((b = q("[data-txu]"))) { S.tx.unit = +b.dataset.txu; S.tx.sel = null; $("#treeX").innerHTML = ""; renderTreeX(); return; }
+    if ((b = q("[data-txs]"))) { const v = b.dataset.txs; S.tx.sel = S.tx.sel === v ? null : v; renderTreeX(true); return; }
     if ((b = q("[data-ride]"))) { startTrack(b.dataset.ride); return; }
     if ((b = q("#allConn"))) { const on = !document.body.classList.contains("allconn"); document.body.classList.toggle("allconn", on); b.setAttribute("aria-pressed", String(on)); return; }
     if ((b = q("[data-view]"))) { go(b.dataset.view); return; }

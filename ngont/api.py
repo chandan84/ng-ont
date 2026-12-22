@@ -5,10 +5,12 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from pyoxigraph import RdfFormat, parse, serialize
 
-from ngont import extract, graph, lineage, release, validate
+from ngont import code_links, code_tree, extract, graph, lineage, release, validate
 from ngont.align import read_sssom
-from ngont.config import settings
+from ngont.config import ROOT, settings
 from ngont.parse import to_sections
+
+CODE_LINKS = ROOT / "mappings" / "code_links.sssom.tsv"
 
 app = FastAPI(title="ng-ont pipeline", version="2.0.0")
 
@@ -18,6 +20,12 @@ class Approved(BaseModel):
     version: str
     source: str            # path or URL of the approved file
     sha256: str
+
+
+class Merged(BaseModel):
+    trees: list[str]       # syntax trees (JSON) for every parsed file of the repo at this commit
+    source: str            # repo URL
+    sha256: str            # hash of the tree bundle
 
 
 class Decision(BaseModel):
@@ -56,8 +64,39 @@ def run(evt: Approved):
     return {"doc_id": evt.doc_id, "version": evt.version, **release.diff(store, current, quads)}
 
 
+@app.post("/run-code")
+def run_code(evt: Merged):
+    """Same path as /run, for code: lift -> SHACL -> draft graph -> diff -> review."""
+    code = code_tree.load(evt.trees)
+    doc, ver = code["doc_id"], code["version"]
+    quads = code_tree.quads(code)
+    ok, report = validate.check_quads(quads)
+    if not ok:
+        raise HTTPException(status_code=422, detail=report)
+    prov = graph.provenance_quads(doc, ver, source=evt.source, sha256=evt.sha256,
+                                  model="none (deterministic)", prompt=f"code_profiles@{code['profile']}")
+    settings.draft_dir.mkdir(parents=True, exist_ok=True)
+    serialize(quads + prov, str(_draft_path(doc, ver)), RdfFormat.TRIG)
+
+    store = release.open_store()
+    current = next((g for g in release.current_graphs(store)
+                    if str(g.value).startswith(f"{settings.graph_base}{doc}/")), None)
+    diff = release.diff(store, current, quads)
+    release.publish(store, doc, ver, quads, prov)              # in-memory preview; nothing is written
+    stale = code_links.apply(store, code_links.read(CODE_LINKS))
+    proposals = code_links.propose(store)
+    code_links.write(proposals, settings.draft_dir / "proposed.code_links.sssom.tsv")
+    return {"doc_id": doc, "version": ver, **diff, "link_proposals": proposals, "links_to_review": stale,
+            "skipped_sql": code["skipped_sql"], "parse_errors": code["parse_errors"]}
+
+
 @app.post("/publish")
 def publish(d: Decision):
+    with release.publish_lock():
+        return _publish(d)
+
+
+def _publish(d: Decision):
     quads = list(parse(path=str(_draft_path(d.doc_id, d.version)), format=RdfFormat.TRIG))
     reg = settings.registry
     data = [q for q in quads if str(q.graph_name.value) != reg]
@@ -69,6 +108,7 @@ def publish(d: Decision):
     rows = read_sssom(mappings) if mappings.exists() else []
     if rows:
         release.set_mappings(store, rows)
+    stale = code_links.apply(store, code_links.read(CODE_LINKS))   # links whose SOP step or code changed drop out
     ok, report = validate.check_turtle(serialize(release.current_triples(store), format=RdfFormat.TURTLE))
     if not ok:
         raise HTTPException(status_code=422, detail=report)
@@ -76,7 +116,7 @@ def publish(d: Decision):
         lineage.emit(lineage.mapping_event(rows, f"{d.doc_id}-v{d.version}"))
     stats = release.write(store)
     (settings.draft_dir / f"{d.doc_id}-v{d.version}.rejected.json").write_text(json.dumps(d.rejected, indent=1))
-    return stats
+    return {**stats, "links_to_review": stale}
 
 
 class AlignRequest(BaseModel):

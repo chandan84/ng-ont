@@ -1,0 +1,3 @@
+# Approved links: this code implements this SOP step. logic_hash = the code that was reviewed.
+subject_id	predicate_id	object_id	mapping_justification	confidence	reviewer_label	logic_hash	comment
+sop:CODE-um-edits-08d4032cdd	sop:implements	sop:SOP-PA-003-6ea2bec359	semapv:CompositeMatching	0.95	policy.owner	29a93141e9efa3fa	CARC 197; UM_AUTH.AUTH_ID; comment names SOP-PA-003

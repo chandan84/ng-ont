@@ -4,7 +4,7 @@ window.NGONT_DATA = {
 version: "2.0",
 verdict: {
  title: "Why this design",
- body: "The core is schema first, grounded extraction, a SHACL gate, human review and Git releases. Around it: every SOP version is its own named graph with PROV-O provenance; a Rust RDF store, queue workers, a content-addressed cache and batch mode keep it fast; GEPA and OntoAligner let it improve itself; and OpenLineage, Unity Ontology and MCP connect it to everything else. The watch list waits on standards that are not final yet."
+ body: "The core is schema first, grounded extraction, a SHACL gate, human review and Git releases. SOPs, databases and source code all go through it. Around it: every SOP version is its own named graph with PROV-O provenance; a Rust RDF store, queue workers, a content-addressed cache and batch mode keep it fast; GEPA and OntoAligner let it improve itself; and OpenLineage, Unity Ontology and MCP connect it to everything else. The watch list waits on standards that are not final yet."
 },
 
 tiers: [
@@ -42,6 +42,12 @@ components: [
  how:["Create a read-only account per engine that sees metadata and code-list tables only.","Keep connection details in .env for development, a vault for production.","A nightly n8n schedule runs scripts/db_scan.sh."],
  i:"Connection string + schema", o:"Schema metadata, code lists", files:["scripts/db_scan.sh",".env.example"]},
 
+{id:"code-repo", t:1, cat:"src", n:"Code repos", s:"Any language, merged code",
+ one:"The programs that run your policy: claim edits, batch jobs, stored SQL. Only code merged to the main branch is read.",
+ why:"An SOP says what should happen. Code says what does happen. Reading both shows where they agree, where a rule was never built, and where code enforces a rule nobody wrote down.",
+ how:["Merging to main is the approval: your Git host calls the n8n webhook.","Your build, or scripts/dump_cst.py, writes one syntax tree per file for that commit.","Keep the trees out of Git; they can always be rebuilt from the commit."],
+ i:"Merge to main", o:"Commit + syntax trees", files:["samples/code/src/PriorAuthEdit.java","samples/code/src/auth_expiry.py"]},
+
 {id:"approval", t:2, cat:"src", n:"Approval flow", s:"Your custom workflow",
  one:"Your existing approval workflow. Its final step calls n8n, so only approved content enters the pipeline.",
  why:"The single trigger and the audit trail: every published fact traces to an approval event, an approver and a document version.",
@@ -71,6 +77,12 @@ components: [
  how:["Write one column-to-schema mapping per template.","Reject files whose header row doesn't match.","Each row becomes one Step with a row-number source span."],
  i:"Template XLSX / CSV", o:"Facts", files:["ngont/tables.py"],
  up:{name:"pandas", repo:"pandas-dev/pandas", lic:"BSD-3-Clause"}},
+{id:"code-tree", t:3, cat:"pipe", n:"Syntax trees", s:"CST as JSON, any parser",
+ one:"A concrete syntax tree (CST) of each source file: every token, comment and position, in one JSON format.",
+ why:"The input is a CST, not an AST, because evidence needs what an AST drops: exact lines to cite, and comments that name an SOP. One JSON format means any parser can feed the pipeline, in any language.",
+ how:["pip install \"ng-ont[code]\" for tree-sitter with Java and Python.","python scripts/dump_cst.py --repo um-edits --commit <sha> <files>.","Already have trees from another parser? Emit the same JSON and skip this step.","See a real tree under Parsers by format."],
+ i:"Source files", o:"*.cst.json", files:["scripts/dump_cst.py"],
+ up:{name:"tree-sitter", repo:"tree-sitter/tree-sitter", lic:"MIT"}},
 {id:"schemacrawler", t:3, cat:"pipe", n:"SchemaCrawler", s:"DB metadata via JDBC",
  one:"Connects to almost any database over JDBC and lists tables, columns, keys, indexes and comments.",
  why:"One tool covers all five engines, and its text output is designed to be diffed, which powers drift detection.",
@@ -85,7 +97,7 @@ components: [
  up:{name:"Ontop", repo:"ontop/ontop", lic:"Apache-2.0"}},
 
 {id:"linkml", t:4, cat:"pipe", n:"LinkML schema", s:"Single source of truth",
- one:"A readable YAML file defining the classes (Procedure, Step, Term, Role) and properties. Tools generate the OWL ontology and SHACL rules from it.",
+ one:"A readable YAML file defining the classes (Procedure, Step, Term, Role, CodeUnit) and properties. Tools generate the OWL ontology and SHACL rules from it.",
  why:"You edit one small file instead of hand-writing OWL, and the ontology and its validation rules can never drift apart. The schema hash is part of every cache key.",
  how:["Edit schema/sop.yaml.","make schema generates sop.owl.ttl and sop.shacl.ttl.","CI regenerates and validates on every pull request."],
  i:"Your design + code sets", o:"OWL + SHACL (Turtle)", files:["schema/sop.yaml","Makefile"],
@@ -96,6 +108,12 @@ components: [
  how:["Prompt and examples live in prompts/extract.json (hash = version).","Run per section with two extraction passes.","Keep only facts with a char_interval.","For backfills, pass provider batch settings through LX_MODEL_PARAMS."],
  i:"Sections", o:"Facts + source spans", files:["ngont/extract.py","prompts/extract.json"],
  up:{name:"LangExtract", repo:"google/langextract", lic:"Apache-2.0"}},
+{id:"code-lift", t:4, cat:"pipe", n:"Code lifter", s:"Tree → facts, no LLM",
+ one:"Reduces each method or function to one small fact: its denial codes, database columns, calls, SOP tags, lines and a logic hash.",
+ why:"Whole trees would bury the ontology in syntax. The lifter keeps what the business asks about and leaves the rest in the tree. It is deterministic, so there is no model cost and the same code always gives the same facts. SQL inside strings is parsed to an AST by SQLGlot.",
+ how:["POST /run-code with the tree files for one commit.","Add a language by adding a profile to mappings/code_profiles.json, not new Python.","List your own denial functions in denial_calls (deny, setCarc and so on).","Check skipped_sql and parse_errors in the response: anything it could not read is counted, not guessed."],
+ i:"Syntax trees", o:"CodeUnit facts + proposed SOP links", files:["ngont/code_tree.py","ngont/code_links.py","mappings/code_profiles.json"],
+ up:{name:"SQLGlot", repo:"tobymao/sqlglot", lic:"MIT"}},
 {id:"cache", t:4, cat:"pipe", n:"Extraction cache", s:"Content-addressed",
  one:"Stores each section's extraction under a key made from the section text, prompt version, model and schema hash.",
  why:"Unchanged sections cost nothing to re-run, and changing the prompt or model invalidates exactly the entries it affects. Re-runs are reproducible.",
@@ -149,9 +167,9 @@ components: [
  i:"Review package", o:"Approved IRIs", files:["ngont/api.py"]},
 
 {id:"release", t:7, cat:"gov", n:"Release store", s:"Named graphs + PROV-O",
- one:"pyoxigraph (Rust) holds one named graph per SOP version plus a registry graph recording who, when, which source, model and prompt produced it.",
+ one:"pyoxigraph (Rust) holds one named graph per SOP version and per code commit, plus a registry graph recording who, when, which source, model and prompt produced it.",
  why:"History, audit and rollback become graph operations. TriG keeps every version; the Turtle file is the current view, so your .ttl deliverable stays simple. Rust is much faster than pure-Python rdflib for merge and serialization.",
- how:["publish() adds the approved part of a draft as a new graph and marks the old one superseded.","release/ontology.trig: full history. release/ontology.ttl: current view.","queries/history.rq lists every version with provenance."],
+ how:["publish() adds the approved part of a draft as a new graph and marks the old one superseded.","A lock lets one publish run at a time, and files are swapped in whole.","release/ontology.trig: full history. release/ontology.ttl: current view.","queries/history.rq lists every version with provenance."],
  i:"Approved triples", o:"ontology.trig + ontology.ttl", files:["ngont/release.py","ngont/graph.py","queries/history.rq"],
  up:{name:"Oxigraph", repo:"oxigraph/oxigraph", lic:"MIT or Apache-2.0"}},
 {id:"git", t:7, cat:"gov", n:"Git repo", s:"Tagged releases + CI",
@@ -166,10 +184,15 @@ components: [
  i:"ontology.ttl", o:"SPARQL endpoint", files:["docker-compose.yml"],
  up:{name:"Apache Jena", repo:"apache/jena", lic:"Apache-2.0"}},
 
+{id:"gaps", t:8, cat:"gov", n:"Policy vs code", s:"Gaps, impact, code search",
+ one:"Compares approved SOP steps with the code that carries them out, and traces a column change to every method it reaches.",
+ why:"It answers four questions from one graph: is this rule built, is this code backed by policy, what breaks if this changes, and which lines do I cite. A link means a reviewer agreed the code implements the step. It does not prove the code is correct.",
+ how:["queries/policy_code_gaps.rq lists implemented, policy without code, and code without policy.","queries/code_impact.rq follows calls, so indirect use shows up too.","Approved links live in mappings/code_links.sssom.tsv with the logic hash that was reviewed.","When the SOP step or the code's logic changes, the link drops out and comes back for review."],
+ i:"Steps + code units + links", o:"Gap list, impact list", files:["queries/policy_code_gaps.rq","queries/code_impact.rq","mappings/code_links.sssom.tsv"]},
 {id:"agents", t:8, cat:"gov", n:"Claims agents", s:"MCP server (SDK 2.x)",
  one:"AI claims agents look up procedures and rules through fixed MCP tools and cite the SOP section they used.",
  why:"Approved, versioned, source-linked answers. Fixed tools, not free-form SPARQL, keep queries safe. Updated for MCP Python SDK 2.x (MCPServer).",
- how:["python -m agents.mcp_server.","Tools: steps_requiring_auth, columns_for_term.","Set FUSEKI_URL to share one endpoint; otherwise it reads release/ontology.ttl in-process."],
+ how:["python -m agents.mcp_server.","SOP tools: steps_requiring_auth, columns_for_term.","Code tools: policy_code_gaps, code_using_column, find_code.","Set FUSEKI_URL to share one endpoint; otherwise it reads release/ontology.ttl in-process."],
  i:"Agent question", o:"Rules with citations", files:["agents/mcp_server.py","queries/auth_steps.rq"],
  up:{name:"MCP Python SDK", repo:"modelcontextprotocol/python-sdk", lic:"MIT"}},
 {id:"rules", t:8, cat:"gov", n:"Rules engine", s:"FACETS, HealthEdge",
@@ -201,6 +224,7 @@ components: [
 edges: [
  ["sop-files","approval"],["wiki","approval"],["approval","n8n"],
  ["n8n","docling"],["n8n","tables"],["n8n","schemacrawler"],
+ ["code-repo","n8n"],["n8n","code-tree"],["code-tree","code-lift"],["code-lift","shacl"],["git","gaps"],["gaps","agents"],
  ["secrets","schemacrawler"],["databases","schemacrawler"],["schemacrawler","ontop"],
  ["code-sets","linkml"],["docling","langextract"],["tables","shacl"],
  ["linkml","langextract"],["cache","langextract"],["litellm","langextract"],["gepa","langextract"],
@@ -282,6 +306,20 @@ tracks: {
   ["fuseki","Fuseki loads it","The release is loaded into the dataset behind search and the agent tools.","load","bash","curl -X PUT --data-binary @release/ontology.ttl \\\n  -H 'Content-Type: text/turtle' http://fuseki:3030/ngont/data   → 200"],
   ["search","People search it","A search for “missing auth” finds the step and links back to its row in the sheet.","hit","none","q=\"missing auth\"  →  SOP-PA-011 step 3   (Steps!A4)"]
  ]},
+ code: {name:"Code merged", color:"line-g", steps:[
+  ["code-repo","A change merges to main","Commit 3f2a9c1 of um-edits holds the claim edits and a nightly letter job.","commit","none","um-edits @ 3f2a9c1\n  src/PriorAuthEdit.java   3 methods\n  src/auth_expiry.py       2 functions"],
+  ["n8n","The merge webhook fires","The merge is the approval. n8n collects the syntax trees for that commit and calls /run-code.","event","json","{ \"trees\": [\"trees/um-edits/3f2a9c1/src__PriorAuthEdit.java.cst.json\", \"…\"],\n  \"source\": \"https://git.example/um-edits\", \"sha256\": \"…\" }"],
+  ["code-tree","Every token, in one format","The tree keeps comments and exact positions. That is the evidence layer.","CST","json","{ \"type\": \"method_invocation\", \"lines\": [18, 18], \"children\": [\n  { \"field\": \"object\",    \"text\": \"Decision\" },\n  { \"field\": \"name\",      \"text\": \"deny\" },\n  { \"field\": \"arguments\", \"children\": [ …\"197\"… ] } ] }"],
+  ["code-lift","Trees become five facts","One CodeUnit per method. The SQL string is parsed too, so its columns are known.","facts","json","{ \"name\": \"PriorAuthEdit.requirePriorAuth\", \"lines\": [9, 21],\n  \"codes\": [\"197\"], \"sops\": [\"SOP-PA-003\"],\n  \"columns\": [\"UM_AUTH.AUTH_ID\", \"UM_AUTH.CPT\", …],\n  \"logic_hash\": \"29a93141e9efa3fa\" }"],
+  ["shacl","Same shapes, same gate","A denial code outside the CARC list would fail here.","report","none","Validation Report\nConforms: True"],
+  ["eval","Nothing to score","No model read this code, so there is no precision to measure. Unit tests cover the lifter instead.","tests","bash","pytest tests/test_code.py"],
+  ["draft","The diff and one proposed link","The package lists new units and suggests which SOP step each one implements, with the evidence.","link","none","PriorAuthEdit.requirePriorAuth  implements  SOP-PA-003 step\nconfidence 0.95   CARC 197; UM_AUTH.AUTH_ID; comment names SOP-PA-003"],
+  ["reviewers","The policy owner confirms","Matching evidence is a hint. A person decides whether the code really implements the step.","decision","none","approved by: policy.owner   logic_hash: 29a93141e9efa3fa"],
+  ["release","A graph for the commit","The commit gets its own named graph, next to the SOP versions.","TriG","turtle","<graph/CODE-um-edits/v3f2a9c1>  ngont:status \"current\" .\n<graph/code-links> {\n  sop:CODE-um-edits-08d4032cdd sop:implements sop:SOP-PA-003-6ea2bec359 . }"],
+  ["git","Release commit","SOP facts, column mappings and code facts ship in one Turtle file.","commit","bash","git commit -m \"release: CODE-um-edits 3f2a9c1\""],
+  ["gaps","One match, one gap","CARC 197 is covered. A second method denies with CARC 16, and no approved SOP says so.","gaps","none","implemented          197  PriorAuthEdit.requirePriorAuth\ncode without policy  16   PriorAuthEdit.requireReferringProvider"],
+  ["agents","An agent cites the lines","Asked why a claim denied with CARC 16, the agent points to the code and says policy is missing.","answer","none","CODE-um-edits v3f2a9c1 src/PriorAuthEdit.java lines 28-33\nNo approved SOP cites CARC 16."]
+ ]},
  tune: {name:"Prompt tuning", color:"line-c", steps:[
   ["reviewers","Rejections become examples","Each rejection with a reason is added to the gold set with the correct answer.","gold","json","{ \"source\": \"files/SOP-PA-003_v3.pdf\",\n  \"facts\": [{ \"class\": \"step\", \"text\": \"Obtain prior authorization before scheduling an outpatient MRI\" }] }"],
   ["gepa","GEPA reflects and evolves","GEPA reads per-example feedback (missed and invented facts), reflects, and proposes better instructions.","prompt","none","F1=0.82. Missed: ['record the prior authorization number']. Not in gold: ['obtain auth']\n→ candidate 7: \"...copy the full action phrase; include data-field nouns as terms...\""],
@@ -302,7 +340,10 @@ formats: [
  ["HTML","Wiki pages",["wiki","docling"],"Export to PDF only if the API is unavailable","Fetch the approved version by page ID."],
  ["IMG","Images and flowcharts",["docling"],"VLM description, then human check","Flowchart logic is always reviewed."],
  ["DB","Databases",["schemacrawler","ontop"],"SQLAlchemy inspect() for a Python-only route","Schema plus code-list tables, read-only; never rows."],
- ["CODE","Code sets",["linkml"],"—","Official tables loaded as enumerations."]
+ ["CODE","Source code (Java, Python)",["code-tree","code-lift"],"Any parser that writes the same JSON","CST in, CodeUnit facts out. Tested on the sample files below."],
+ ["CODE","Other languages",["code-tree","code-lift"],"tree-sitter-language-pack for more grammars","Add a profile that names the language's method, call, string and comment nodes."],
+ ["SQL","SQL inside code",["code-lift"],"Unreadable SQL is counted as skipped","SQLGlot builds an AST and finds TABLE.COLUMN. Ambiguous columns are left out."],
+ ["LIST","Code sets",["linkml"],"—","Official tables loaded as enumerations."]
 ],
 
 /* Design choices. status: adopted | watch. sources: [label, url] */
@@ -337,18 +378,53 @@ upgrades: [
   src:[["Databricks announcement","https://databricks.com/blog/introducing-unity-ontology-open-governed-context-layer-enterprise-ai"]]},
  {n:"MCP Python SDK 2.x", area:"Interop", impact:"Low", effort:"Low", order:11, status:"adopted",
   what:"FastMCP was renamed MCPServer in SDK 2.x; the agent server uses the new API.", src:[]},
- {n:"RDF 1.2 triple terms for per-fact confidence", area:"Watch", impact:"Medium", effort:"Medium", order:12, status:"watch",
+ {n:"CST as input, small facts in the ontology", area:"Code", impact:"High", effort:"Medium", order:12, status:"adopted",
+  what:"The CST keeps comments and positions for evidence. Only one small CodeUnit per method enters the graph, so the ontology stays about the business.",
+  src:[["tree-sitter","https://github.com/tree-sitter/tree-sitter"],["Language pack","https://pypi.org/project/tree-sitter-language-pack/"]]},
+ {n:"SQLGlot for SQL inside code", area:"Code", impact:"High", effort:"Low", order:13, status:"adopted",
+  what:"Parses embedded SQL to an AST and returns the columns each method uses. No database connection needed.",
+  src:[["SQLGlot","https://github.com/tobymao/sqlglot"]]},
+ {n:"Reviewed SOP-to-code links with a logic hash", area:"Code", impact:"High", effort:"Low", order:14, status:"adopted",
+  what:"A person approves each link. A comment or layout edit leaves it alone; a logic or SOP change sends it back to review.", src:[]},
+ {n:"One publisher at a time, whole-file swaps", area:"Performance", impact:"Medium", effort:"Low", order:15, status:"adopted",
+  what:"Two approvals at the same moment can no longer overwrite each other. Covers one host; several hosts need Postgres.", src:[]},
+ {n:"RDF 1.2 triple terms for per-fact confidence", area:"Watch", impact:"Medium", effort:"Medium", order:16, status:"watch",
   what:"Statements about statements without reification. RDF 1.2 Concepts reached Candidate Recommendation in April 2026; adopt when final.",
   src:[["W3C CR announcement","https://www.w3.org/news/2026/w3c-invites-implementations-of-rdf-1-2-concepts-and-abstract-data-model-and-rdf-1-2-semantics"]]},
- {n:"SHACL 1.2 Rules for derived facts", area:"Watch", impact:"Medium", effort:"Medium", order:13, status:"watch",
+ {n:"SHACL 1.2 Rules for derived facts", area:"Watch", impact:"Medium", effort:"Medium", order:17, status:"watch",
   what:"Declarative inference (for example, derive 'requires review' facts). Still a Working Draft.",
   src:[["SHACL 1.2 Rules","https://www.w3.org/TR/shacl12-rules/"]]},
- {n:"QLever if the graph reaches billions of triples", area:"Watch", impact:"Low", effort:"Medium", order:14, status:"watch",
+ {n:"QLever if the graph reaches billions of triples", area:"Watch", impact:"Low", effort:"Medium", order:18, status:"watch",
   what:"Fastest open engine on Wikidata-scale benchmarks; unnecessary at 10,000 SOPs.",
   src:[["Wikidata engine benchmark","https://ceur-ws.org/Vol-4108/paper3.pdf"]]}
 ],
 
+/* Where data lives. rows: [what, where, why there, if lost] ; stores: [name, verdict, short answer, add it when] */
+storage: {
+ lead: "Git, plain files, Fuseki and Valkey already cover it. Git holds the approved truth. Back up two more things: reviewer rejections and n8n. The rest can be rebuilt.",
+ rows: [
+  ["Approved facts, all versions","Git: release/ontology.trig and .ttl","Reviewed, diffable, easy to roll back","Restore from Git"],
+  ["Column and code links","Git: mappings/*.tsv","Changed by people, so reviewed like code","Restore from Git"],
+  ["Query copy for agents and search","Fuseki, or pyoxigraph in memory","Answers SPARQL; loads the Turtle file","Reload the file"],
+  ["Drafts waiting for review","Files in drafts/","Short-lived, one per version","Run the stage again"],
+  ["Reviewer rejections and reasons","Files in drafts/*.rejected.json","They grow the gold set","Gone. Back these up"],
+  ["n8n workflows and run history","n8n volume (SQLite by default)","Managed by n8n","Gone. Back this up"],
+  ["LLM extraction results","Files in .cache/","Named by content hash, shared by workers","Pay to extract again"],
+  ["Syntax trees","Files or object storage, per commit","About 17 times the source size in the sample; never in the graph","Parse the commit again"],
+  ["Document conversion jobs","Valkey queue","Workers pick up jobs; nothing is kept","Send the job again"]
+ ],
+ stores: [
+  ["Valkey","In use","Yes. It is the job queue for document conversion, and nothing permanent lives there. It replaces the Redis image.","Already in docker-compose.yml"],
+  ["Postgres","Next","Not on one server. It is the first database to add: for drafts, decisions, job history and a shared publish lock, and for n8n's own data. The ontology still stays in Git.","You run a second API server, or n8n queue mode"],
+  ["DuckDB","Optional","No. It reads files with SQL and needs no server, so it suits one-off analysis of trees across many repos.","You want statistics over thousands of tree files"],
+  ["Neo4j","No","No. It would be a second copy to keep in sync, and it does not use named graphs, SHACL or Turtle natively. Call chains and impact already work in SPARQL.","You need heavy graph algorithms; export to it, never write to it"]
+ ],
+ src: [["RQ supports Valkey 7.2+","https://python-rq.org/"],["n8n queue mode and databases","https://docs.n8n.io/hosting/scaling/queue-mode/"]]
+},
+
 acronyms: {
+ "AST":["Abstract syntax tree","A tree of what code means: calls, conditions, values. Punctuation, layout and comments are dropped.","SQLGlot builds one for SQL found inside code."],
+ "CST":["Concrete syntax tree","A tree of code exactly as written, with every token, comment and position.","The input format for source code."],
  "SOP":["Standard operating procedure","A written, approved procedure that staff follow.","The main input."],
  "OWL":["Web Ontology Language","The W3C standard for defining classes, properties and how they relate.","LinkML generates your OWL; Ontop generates one per database."],
  "RDF":["Resource Description Framework","The W3C data model where every fact is a subject → property → value triple.","Everything in the release is RDF."],
@@ -403,8 +479,13 @@ acronyms: {
 },
 
 glossary_extra: [
+ ["Code unit","Code","One method or function at one commit, with its denial codes, columns, calls and lines.","The only code fact stored in the ontology."],
+ ["Logic hash","Code","A fingerprint of code that ignores comments and layout.","If it changes, the code's SOP link goes back to review."],
+ ["Language profile","Code","A short list naming a language's method, call, string and comment nodes.","Adding a language means adding a profile."],
+ ["Undocumented rule","Code","A denial or edit in code that no approved SOP cites.","Shown as code without policy."],
+ ["Property graph","Semantic web","A graph of nodes and links with attributes, as in Neo4j. It is a different model from RDF.","Not needed here."],
  ["Ontology","Semantic web","A shared, formal vocabulary: the kinds of things in your domain and how they relate.","Built from SOPs and databases, released as Turtle."],
- ["Named graph","Semantic web","A set of triples with its own IRI, so you can talk about the whole set: when it was made, from what, whether it's current.","One per SOP version."],
+ ["Named graph","Semantic web","A set of triples with its own IRI, so you can talk about the whole set: when it was made, from what, whether it's current.","One per SOP version and code commit."],
  ["Triple","Semantic web","One fact: subject → property → value.",""],
  ["Triple store","Semantic web","A database for RDF. Fuseki serves; pyoxigraph runs in-process.",""],
  ["LinkML","Semantic web","Define a schema once in YAML; generate OWL, SHACL, JSON Schema and Python from it.",""],
@@ -489,6 +570,24 @@ anatomy: {
       ["Decide and cite", "The denial names its source", [["code", "{ \"claim\": \"CLM24120877\", \"decision\": \"deny\", \"carc\": \"29\",\n  \"rule\": \"timely_filing\", \"source\": \"WIKI-884213 v7\" }\n// 835:  CLP*CLM24120877*4*480*0~   CAS*CO*29*480~", "javascript", "Engine decision"],
         ["note", "Under v6 the same claim would have been on time, because the limit was 365 days. The release history shows exactly when the rule changed and who approved it."]]]] },
 
+  { id: "code", line: "code", name: "Policy vs code", who: "SOP owner",
+    goal: "The owner of SOP-PA-003 asks: does our claims code do what the approved procedure says, and does it deny claims for any reason we never wrote down?",
+    make: [
+      ["Source", "Merged code, not a document", [["kv", [["Repo", "um-edits, commit 3f2a9c1"], ["File", "src/PriorAuthEdit.java"], ["Approved by", "The merge to main"]]],
+        ["code", "/** SOP-PA-003: no authorization on file means CARC 197. */\npublic Decision requirePriorAuth(Claim claim) {\n    …\n    if (authId == null) {\n        return Decision.deny(\"197\");\n    }\n    return Decision.pay();\n}", "none", "PriorAuthEdit.java, lines 8-21"]]],
+      ["Parse", "The CST keeps the comment and the lines", [["code", "{ \"type\": \"method_invocation\", \"lines\": [18, 18], \"children\": [\n  { \"field\": \"object\", \"text\": \"Decision\" },\n  { \"field\": \"name\",   \"text\": \"deny\" },\n  { \"field\": \"arguments\", \"children\": [ …\"197\"… ] } ] }", "json", "Syntax tree, one node"], ["note", "Open Parsers by format to explore the full tree."]]],
+      ["Lift", "One small fact per method, no LLM", [["code", "{ \"name\": \"PriorAuthEdit.requirePriorAuth\", \"lines\": [9, 21],\n  \"codes\": [\"197\"], \"sops\": [\"SOP-PA-003\"],\n  \"columns\": [\"UM_AUTH.AUTH_ID\", \"UM_AUTH.CPT\", …],\n  \"logic_hash\": \"29a93141e9efa3fa\" }", "json", "ngont/code_tree.py output"]]],
+      ["Link", "Evidence suggests which step it implements", [["kv", [["Shared code", "CARC 197 · 0.5"], ["Shared column", "UM_AUTH.AUTH_ID · 0.3"], ["Comment", "names SOP-PA-003 · 0.2"], ["Confidence", "0.95, the cap. Evidence is never proof"]]]]],
+      ["Check and approve", "The policy owner confirms the link", [["kv", [["SHACL", "Conforms: True"], ["Reviewer", "policy.owner · approved"], ["Reviewed code", "logic hash 29a93141e9efa3fa"]]]]],
+      ["Publish", "SOP and code in one graph", [["trip", "<https://payer.example/graph/CODE-um-edits/v3f2a9c1>", [["sop:CODE-um-edits-08d4032cdd", "rdf:type", "sop:CodeUnit"], ["sop:CODE-um-edits-08d4032cdd", "sop:cites_code", "\"197\""], ["sop:CODE-um-edits-08d4032cdd", "sop:implements", "sop:SOP-PA-003-6ea2bec359"]]]]]],
+    use: [
+      ["The question", "Asked in plain words", [["note", "Is every denial rule in the SOP built, and is every denial in the code backed by an SOP?"]]],
+      ["Ask the ontology", "The agent calls one fixed tool", [["code", "{ \"tool\": \"policy_code_gaps\", \"arguments\": {} }\n// runs queries/policy_code_gaps.rq", "javascript", "MCP tool call"]]],
+      ["The answer", "Real output on the sample release", [["table", ["?status", "?code", "?unit"], [["implemented", "197", "PriorAuthEdit.requirePriorAuth"], ["code without policy", "16", "PriorAuthEdit.requireReferringProvider"]]]]],
+      ["Read the lines", "The answer says exactly where to look", [["code", "// Added for a vendor go-live.\npublic Decision requireReferringProvider(Claim claim) {\n    if (claim.referringNpi() == null) {\n        return Decision.deny(\"16\");\n    }", "none", "PriorAuthEdit.java, lines 27-31"]]],
+      ["Decide", "A person closes the gap", [["kv", [["Keep the rule", "Write it into an SOP and approve it"], ["Drop the rule", "Remove the code; the next merge clears the gap"]]]]],
+      ["Stay in sync", "Links expire when either side changes", [["table", ["Change", "What happens"], [["Comment or layout edited", "Link stays"], ["Code logic edited", "Link returns to review"], ["SOP step reworded", "Link returns to review"]]], ["note", "An approved link records that someone agreed the code implements the step. It does not prove the code is free of bugs."]]]] },
+
   { id: "impact", line: "db", name: "Schema change impact", who: "Analyst",
     goal: "A DBA wants to widen UM_AUTH.AUTH_STATUS_CD and has added AUTH_EXPIRY_DT. Before the change ships, an analyst asks: which approved procedures depend on these columns, and who has to review the change?",
     make: [
@@ -502,7 +601,7 @@ anatomy: {
       ["The question", "Asked before the change ships", [["note", "Which approved SOP steps mention a term that maps to a UM_AUTH column, and which SOPs are they in?"]]],
       ["Ask the ontology", "The lineage query joins terms, columns and steps", [["code", "PREFIX sop:  <https://payer.example/sop/>\nPREFIX skos: <http://www.w3.org/2004/02/skos/core#>\nSELECT ?step ?term ?column WHERE {\n  ?term skos:exactMatch|skos:closeMatch ?column .\n  OPTIONAL { ?step sop:mentions ?term }\n}\nORDER BY ?column", "sparql", "queries/lineage.rq"]]],
       ["The answer", "Real output of the query on the sample release", [["table", ["?step", "?term", "?column"], [["(none yet)", "sop:AuthExpirationDate", "UM_AUTH.AUTH_EXPIRY_DT"], ["sop:SOP-PA-003-6ea2bec359", "sop:PriorAuthorizationNumber", "UM_AUTH.AUTH_ID"]]]]],
-      ["Act on it", "The answer becomes a review decision", [["code", "AUTH_STATUS_CD   no term maps to it      → no known SOP dependency; still check application code\nAUTH_EXPIRY_DT   mapped, no step uses it → gap: SOP owners decide if a procedure should\nAUTH_ID          unchanged               → SOP-PA-003 v3 §4 keeps working\n\nReviewers: data-steward (mapping), um-policy (possible SOP update)", "none", "Impact report"],
+      ["Act on it", "The answer becomes a review decision", [["code", "AUTH_STATUS_CD   no term maps to it      → no SOP dependency, and no parsed code uses it\nAUTH_EXPIRY_DT   mapped, no step uses it → used by expiring_auths and send_expiry_letters\nAUTH_ID          unchanged               → SOP-PA-003 v3 §4 keeps working\n\nReviewers: data-steward (mapping), um-policy (no SOP covers the letters)\nCode checked: um-edits @ 3f2a9c1 only. Other repos and reports are not covered.", "none", "Impact report"],
         ["note", "The same answer shows up as column lineage in any OpenLineage catalog, so the DBA sees it next to the table."]]]] }
   ];
 })(window.NGONT_DATA);

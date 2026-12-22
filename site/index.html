@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NG-ONT · SOP to ontology explorer</title>
-<meta name="claude:search" content="Interactive architecture explorer for NG-ONT, a pipeline that turns approved SOP documents and database schemas into a reviewed, versioned Turtle ontology. The system is drawn as a transit map: click a station to see what the component is, how to use it and its code, or ride one of three lines (SOP approved, nightly database scan, prompt tuning). Also includes the design choices table, a parser-by-format table, an exploded view of how one sentence becomes a queryable fact, the project repo and a glossary with acronym pop-ups.">
+<meta name="claude:search" content="Interactive architecture explorer for NG-ONT, a pipeline that turns approved SOP documents, database schemas and source code syntax trees into a reviewed, versioned Turtle ontology. The system is drawn as a transit map: click a station to see what the component is, how to use it and its code, or ride one of seven lines, one for each source plus prompt tuning. Also includes the design choices table, a parser-by-format table, an exploded view of how one sentence becomes a queryable fact, the project repo and a glossary with acronym pop-ups.">
 <link rel="icon" type="image/svg+xml" href="./logo.svg?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -802,6 +802,35 @@ body.allconn #gRails .rail.dim{opacity:.15}
 .t.an-t td.mono{white-space:normal;overflow-wrap:break-word;min-width:128px}
 .t.an-t tr.miss td{color:#a33a2a;font-weight:600}
 @media (max-width:1100px){.an-cols{grid-template-columns:1fr}.an-tabs{grid-template-columns:1fr}}
+
+/* source code as a source */
+.lg{background:#A8327D;color:#fff}
+.hjs{grid-template-columns:repeat(4,1fr)}
+.hj h3{font-size:26px}
+.hj-all{background:var(--paper)}.hj-all p{margin:0 0 18px;font-size:14.5px;color:var(--ink2)}
+.an-tabs{grid-template-columns:repeat(4,1fr)}
+.res{display:inline-block;padding:3px 9px;border-radius:4px;font:600 12.5px var(--body);white-space:nowrap;border:1px solid}
+.res.ok{color:#14532d;background:#e8f3ec;border-color:#a9cdb6}.res.no{color:#8c2f1f;background:#fbebe7;border-color:#e3b7ad}.res.mid{color:#6b4400;background:#fbf1dc;border-color:#e0c68e}
+.hgap td{font-size:15px;padding-top:16px;padding-bottom:16px}.hgap td.mono{font:500 13.5px var(--mono)}.hgap td small{display:block;margin-top:3px;font-size:12px;color:#555a61}.hgap td.none{color:#8c2f1f;font-weight:500}
+.hgap-f{display:flex;align-items:center;justify-content:space-between;gap:16px 28px;flex-wrap:wrap;margin-top:18px}.hgap-f p{margin:0;font-size:13.5px;color:#555a61}.hgap-f code{font:500 12.5px var(--mono)}
+.tx-lead{font-size:15.5px!important;margin-bottom:16px!important}
+.txx{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.15fr) minmax(0,.8fr);border:1px solid var(--rule2);border-radius:6px;background:#fff;overflow:hidden}
+.txx>section{min-width:0;display:flex;flex-direction:column;height:500px}.txx>section+section{border-left:1px solid var(--rule2)}
+.txx header{display:flex;align-items:center;justify-content:space-between;gap:10px;height:48px;flex:none;padding:0 14px;border-bottom:1px solid var(--rule);font-size:14px}.txx header span{font-size:12.5px;color:#555a61;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tx-mode{display:flex;border:1px solid var(--rule2);border-radius:6px;overflow:hidden}.tx-mode button{border:0;background:#fff;font:500 12px var(--body);color:var(--ink);padding:6px 9px;cursor:pointer;white-space:nowrap}.tx-mode button[aria-pressed=true]{background:var(--ink);color:#fff}
+.tx-src,.tx-tree,.tx-facts{position:relative;overflow:auto;flex:1;padding:10px 0}
+.tx-l{display:flex;font:500 12px/1.75 var(--mono);white-space:pre;width:max-content;min-width:100%}.tx-l i{font-style:normal;color:#6d727a;width:44px;text-align:right;padding-right:14px;flex:none;user-select:none}.tx-l mark{background:#f6dd7c;color:var(--ink)}
+.tx-n{display:block;width:max-content;min-width:100%;text-align:left;border:0;background:none;cursor:pointer;font:500 12px/1.2 var(--mono);color:var(--ink);padding:4px 14px 4px calc(14px + var(--d)*12px);white-space:pre}
+.tx-n b{font-weight:600}.tx-n em{font-style:normal;color:#555a61}.tx-n q{quotes:none;color:#1F4FB8}.tx-n.tok b{font-weight:400;color:#6d727a}.tx-n.com q{color:#1b6b4a}
+.tx-n:hover{background:var(--paper)}.tx-n.on{background:#fbefc0}
+.tx-facts{padding:0}.tx-facts button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--rule);background:none;padding:11px 14px;cursor:pointer;color:var(--ink)}.tx-facts button:hover{background:var(--paper)}.tx-facts button[aria-pressed=true]{background:#fbefc0}
+.tx-facts small{display:block;font:500 12px var(--body);color:#555a61;margin-bottom:3px}.tx-facts span{font:500 12.5px/1.4 var(--mono);overflow-wrap:anywhere}
+.tx-n:focus-visible,.tx-facts button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+.tx-note{margin:14px 0 0;font-size:14.5px;color:var(--ink2);max-width:80ch}
+.st-h{font-size:26px;margin:34px 0 14px}.st-src{margin-top:14px;display:flex;gap:18px;flex-wrap:wrap}
+@media (max-width:1280px) and (min-width:1100.01px){.hj{padding:20px 18px}}
+@media (max-width:1100px){.hjs{grid-template-columns:repeat(2,1fr)}.an-tabs{grid-template-columns:repeat(2,1fr)}.txx{grid-template-columns:1fr}.txx>section{height:360px}.txx>section+section{border-left:0;border-top:1px solid var(--rule2)}}
+@media (max-width:720px){.hjs,.an-tabs{grid-template-columns:1fr}.legend .opt{display:none}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
   .seg.cur.play .fill{width:calc(100% - 2px);animation:none!important}
@@ -827,9 +856,9 @@ body.allconn #gRails .rail.dim{opacity:.15}
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-diff.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-docker.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
-<script defer src="./data.js?v=anat4"></script>
-<script defer src="./files.js?v=anat4"></script>
-<script defer src="./app.js?v=anat4"></script>
+<script defer src="./data.js?v=code1"></script>
+<script defer src="./files.js?v=code1"></script>
+<script defer src="./app.js?v=code1"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

@@ -10,7 +10,7 @@ from mcp.server.mcpserver import MCPServer      # MCP Python SDK 2.x (FastMCP wa
 
 ROOT = Path(__file__).resolve().parent.parent
 QUERIES = ROOT / "queries"
-mcp = MCPServer("ng-ont", instructions="Approved, versioned SOP facts with source citations.")
+mcp = MCPServer("ng-ont", instructions="Approved, versioned SOP and code facts with source citations.")
 
 
 def sparql(query: str) -> list[dict]:
@@ -42,6 +42,27 @@ def columns_for_term(term: str) -> list[dict]:
     """Database columns an SOP term maps to (approved SSSOM mappings)."""
     rows = sparql((QUERIES / "lineage.rq").read_text())
     return [r for r in rows if term.lower().replace(" ", "") in r["term"].lower()]
+
+
+@mcp.tool()
+def policy_code_gaps(status: str = "") -> list[dict]:
+    """Compare policy with code: implemented, policy without code, or code without policy. Optional status filter."""
+    rows = sparql((QUERIES / "policy_code_gaps.rq").read_text())
+    return [r for r in rows if status.lower() in r["status"]]
+
+
+@mcp.tool()
+def code_using_column(column: str) -> list[dict]:
+    """Methods and functions that use a database column (e.g. UM_AUTH.AUTH_ID), directly or through a call."""
+    rows = sparql((QUERIES / "code_impact.rq").read_text())
+    return [r for r in rows if r["column"].lower().endswith("/" + column.lower())]
+
+
+@mcp.tool()
+def find_code(text: str) -> list[dict]:
+    """Find code by name, denial code or column. Each hit has the file, commit and lines to cite."""
+    rows = sparql((QUERIES / "code_units.rq").read_text())
+    return [r for r in rows if text.lower() in " ".join(r.values()).lower()]
 
 
 if __name__ == "__main__":

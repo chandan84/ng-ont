@@ -1,0 +1,10 @@
+# Every code unit in the current view, with the lines to cite
+PREFIX sop: <https://payer.example/sop/>
+SELECT ?unit ?language ?unit_span (GROUP_CONCAT(DISTINCT ?code; separator=", ") AS ?codes)
+       (GROUP_CONCAT(DISTINCT ?col; separator=", ") AS ?columns) WHERE {
+  ?u a sop:CodeUnit ; sop:label ?unit ; sop:language ?language ; sop:source_span ?unit_span .
+  OPTIONAL { ?u sop:cites_code ?code }
+  OPTIONAL { ?u sop:uses_column ?c . BIND(REPLACE(STR(?c), "^.*/db/", "") AS ?col) }
+}
+GROUP BY ?unit ?language ?unit_span
+ORDER BY ?unit

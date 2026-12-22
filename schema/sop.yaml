@@ -2,7 +2,7 @@ id: https://payer.example/sop
 name: sop
 title: SOP ontology
 description: >-
-  Facts extracted from approved SOPs. Each SOP version lives in its own named graph;
+  Facts extracted from approved SOPs and merged code. Each SOP version and code commit lives in its own named graph;
   provenance (source, run, model, prompt version, approver) lives in the registry graph.
 prefixes:
   sop: https://payer.example/sop/
@@ -50,6 +50,22 @@ classes:
       id: {identifier: true}
       label: {required: true}
       source_span: {}
+
+  CodeUnit:
+    description: One method or function at a merged commit, lifted from its syntax tree.
+    attributes:
+      id: {identifier: true}
+      label: {required: true, description: "Qualified name, e.g. PriorAuthEdit.requirePriorAuth"}
+      language: {required: true}
+      logic_hash: {required: true, description: "Hash of the code without comments or layout"}
+      cites_code: {range: CarcCode, multivalued: true}
+      uses_column: {range: uriorcurie, multivalued: true}
+      calls: {range: CodeUnit, multivalued: true}
+      mentions_sop: {multivalued: true, description: "SOP IDs named in comments"}
+      implements: {range: Step, multivalued: true, description: "Approved link to the SOP step this code carries out"}
+      source_span:
+        required: true
+        description: Repo, commit, path and line range
 
 enums:
   CarcCode:

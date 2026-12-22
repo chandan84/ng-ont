@@ -1,4 +1,4 @@
-.PHONY: install schema test sample validate eval optimize db-scan api fuseki site unity-bundle up
+.PHONY: install schema test sample validate eval optimize db-scan code-trees api fuseki site unity-bundle up
 
 install:
 	pip install -e ".[all]"
@@ -24,6 +24,9 @@ optimize:
 
 db-scan:
 	bash scripts/db_scan.sh
+
+code-trees:                          # sample trees; needs pip install -e ".[code]"
+	python scripts/dump_cst.py --repo um-edits --commit 3f2a9c1 --root samples/code --out samples/code/trees samples/code/src/*
 
 api:
 	uvicorn ngont.api:app --host 0.0.0.0 --port 8000

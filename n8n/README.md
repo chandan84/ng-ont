@@ -7,6 +7,12 @@ Webhook  POST /webhook/sop-approved
        on 422 -> email/Slack the SHACL report to the pipeline owner
   -> HTTP Request: POST <your workflow>/review   (diff package back to approvers)
 
+Webhook  POST /webhook/code-merged        (your Git host, on merge to main)
+  -> CI job or Execute Command: python scripts/dump_cst.py --repo <name> --commit <sha> --out trees/<name>/<sha> <files>
+  -> HTTP Request: POST http://pipeline:8000/run-code     {trees: [...], source, sha256}
+       on 422 -> report to the pipeline owner
+  -> HTTP Request: POST <your workflow>/review   (diff, proposed SOP links, links to review again)
+
 Webhook  POST /webhook/sop-decision
   -> HTTP Request: POST http://pipeline:8000/publish
   -> HTTP Request: PUT  http://fuseki:3030/sop/data?default   (reload release/ontology.ttl)
