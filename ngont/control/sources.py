@@ -42,71 +42,100 @@ ENGINES = {"pg": "postgresql+psycopg", "oracle": "oracle+oracledb", "mysql": "my
 
 
 # ---- documents -> Markdown -----------------------------------------------------------------------------
-class _Html(html.parser.HTMLParser):
-    """Each row of a data table becomes one line, "a | b", because the patient-data check needs a heading above its values."""
-    BLOCK = {"p", "div", "li", "br", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6"}
-
-    def __init__(self):
-        super().__init__()
-        self.skip, self.frames = 0, [("page", [])]           # page > table > row > cell, and a table may sit in a cell
-
-    def _close(self, *kinds):
-        """Close what is open inside the nearest of these, and that one too. HTML allows end tags to be left out."""
-        names = [k for k, _ in self.frames]
-        inner = len(names) - names[::-1].index("table") - 1 if "table" in names else len(names)
-        if not any(k in kinds for k in names[inner:]):
-            return
-        while True:
-            kind, parts = self.frames.pop()
-            text = _row(parts) if kind == "row" else "".join(parts)
-            self.frames[-1][1].append(text if kind == "cell" else f"\n{text}\n")
-            if kind in kinds:
-                return
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ("script", "style"):
-            self.skip += 1
-        elif tag == "table":
-            self.frames.append(("table", []))
-        elif tag == "tr":
-            self._close("row")
-            if self.frames[-1][0] == "table":
-                self.frames.append(("row", []))
-        elif tag in ("td", "th"):
-            self._close("cell")
-            if self.frames[-1][0] == "table":
-                self.frames.append(("row", []))
-            if self.frames[-1][0] == "row":
-                self.frames.append(("cell", []))
-        elif tag in self.BLOCK:
-            self.frames[-1][1].append("\n\n" + "#" * int(tag[1]) + " " if tag[0] == "h" else "\n")
-
-    def handle_endtag(self, tag):
-        if tag in ("script", "style"):
-            self.skip = max(0, self.skip - 1)
-        elif tag in ("table", "tr", "td", "th"):
-            self._close({"table": "table", "tr": "row"}.get(tag, "cell"))
-        elif tag in self.BLOCK:
-            self.frames[-1][1].append("\n")
-
-    def handle_data(self, data):
-        if not self.skip and (data.strip() or self.frames[-1][0] in ("page", "cell")):
-            self.frames[-1][1].append(re.sub(r"\s+", " ", data))
-
-    def text(self) -> str:
-        while len(self.frames) > 1:
-            self._close("table")
-        return "".join(self.frames[0][1])
-
-
 def _cell(text: str) -> str:
     return " ".join(text.replace("|", "/").split())
 
 
-def _row(cells: list[str]) -> str:
-    """A table that only arranges the page keeps its headings and paragraphs."""
-    page = len(cells) == 1 or any(" | " in c or re.search(r"^#+ .*\n+\s*\S", c.strip(), re.M) for c in cells)
-    return "\n".join(cells) if page else " | ".join(_cell(re.sub(r"^\s*#+ ", "", c)) for c in cells)
+def _line(cells: list[str]) -> str:
+    """One table row on one line. The patient-data check needs that, to see which heading stands above a value."""
+    return "| " + " | ".join(cells)
+
+
+class _Html(html.parser.HTMLParser):
+    INLINE = {"a", "abbr", "b", "bdi", "bdo", "big", "cite", "code", "del", "em", "font", "i", "img", "ins", "kbd", "label", "mark", "q", "s", "samp", "small",
+              "span", "strike", "strong", "time", "tt", "u", "var", "wbr", "html", "body", "head", "tbody", "thead", "tfoot", "colgroup", "col"}
+
+    def __init__(self):
+        super().__init__()
+        self.skip, self.page, self.tables = 0, [], []        # a table: its rows of [parts, width, height], what stands beside the cells, the tables inside it
+
+    def _out(self) -> list:
+        """Where text goes now: the open cell, or beside the table, or the page."""
+        if not self.tables:
+            return self.page
+        t = self.tables[-1]
+        return t["cell"][0] if t["cell"] else t["beside"]
+
+    def handle_starttag(self, tag, attrs):
+        t = self.tables[-1] if self.tables else None
+        if tag in ("script", "style"):
+            self.skip += 1
+        elif tag == "table":
+            self.tables.append({"rows": [], "cell": None, "beside": [], "inner": []})
+        elif tag == "tr" and t:
+            t["rows"].append([])
+            t["cell"] = None
+        elif tag in ("td", "th") and t:
+            a = dict(attrs)
+            size = lambda k: min(int(a[k]), 100) if (a.get(k) or "").isdecimal() else 1
+            t["cell"] = [[], max(1, size("colspan")), max(1, size("rowspan"))]
+            if not t["rows"]:
+                t["rows"].append([])
+            t["rows"][-1].append(t["cell"])
+        elif re.fullmatch(r"h[1-6]", tag):
+            self._out().append("\n\n" + "#" * int(tag[1]) + " ")
+        elif tag not in self.INLINE:
+            self._out().append(" " if tag in ("sup", "sub") else "\n")
+
+    def handle_endtag(self, tag):
+        t = self.tables[-1] if self.tables else None
+        if tag in ("script", "style"):
+            self.skip = max(0, self.skip - 1)
+        elif tag == "table" and t:
+            self._end_table()
+        elif tag in ("tr", "td", "th") and t:
+            t["cell"] = None
+        elif tag not in self.INLINE:
+            self._out().append(" " if tag in ("sup", "sub") else "\n")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self._out().append(re.sub(r"\s+", " ", data))
+
+    def _end_table(self):
+        t = self.tables.pop()
+        beside = "".join(t["beside"]).strip()
+        if all(len(r) < 2 for r in t["rows"]):               # it only arranges the page, so its headings and paragraphs stay
+            lines = ["".join(c[0]) for r in t["rows"] for c in r]
+        else:
+            lines, below = [], {}                            # below: column -> [text, rows still to fill], for cells that reach down
+            for r in t["rows"]:
+                cells, todo = [], [(_cell(re.sub(r"^\s*#+ ", "", "".join(c[0]))), c[1], c[2]) for c in r]
+                while todo or len(cells) in below:
+                    if len(cells) in below:
+                        held = below[len(cells)]
+                        held[1] -= 1
+                        if not held[1]:
+                            del below[len(cells)]
+                        cells.append(held[0])
+                        continue
+                    text, wide, high = todo.pop(0)
+                    for x in [text] + [""] * (wide - 1):
+                        if high > 1:
+                            below[len(cells)] = [x, high - 1]
+                        cells.append(x)
+                lines.append(_line(cells))
+        text = "\n".join(["", *([beside] if beside else []), *lines, *t["inner"], ""])
+        parent = self.tables[-1] if self.tables else None
+        if parent and sum(map(len, parent["rows"])) > 1:
+            parent["inner"].append(text.strip())             # after the outer table, so that no row of it is torn apart
+        else:
+            self._out().append(text)
+
+    def text(self) -> str:
+        while self.tables:
+            self._end_table()
+        return "".join(self.page)
 
 
 def html_to_markdown(text: str) -> str:
@@ -137,9 +166,9 @@ def _within(e, name: str) -> list:
 
 def _rows(table, leave=GONE) -> list[str]:
     """One line per row. A merged cell keeps its columns in place: empty to the right, repeated downwards."""
-    out, above = [], {}
+    out, inner, above = [], [], {}
     for tr in _within(table, "tr"):
-        cells, inner = [], []
+        cells = []
         for tc in _within(tr, "tc"):
             look = {_local(x): next(iter(x.attrib.values()), "") for p in tc if _local(p) == "tcPr" for x in p}
             text = _cell(" ".join(_lines(tc, leave, tables=False)))
@@ -148,8 +177,8 @@ def _rows(table, leave=GONE) -> list[str]:
             above[len(cells)] = text
             cells += [text] + [""] * (int(look.get("gridSpan") or 1) - 1)
             inner += [line for t in _within(tc, "tbl") for line in _rows(t, leave)]
-        out += [" | ".join(cells), *inner]
-    return out
+        out.append(_line(cells))
+    return out + inner                                       # tables inside cells come after this one, so that none of its rows is torn apart
 
 
 def _lines(e, leave=GONE, tables=True) -> list[str]:
@@ -231,8 +260,9 @@ def _docx(data: bytes, notes: list[str]) -> str:
             out.append(("#" * int(level[1]) + " " if level else "") + _para(block._p))
     roots = [d.element.body, *(parse_xml(p.blob) for p in d.part.package.iter_parts()
                                if re.search(r"/(header|footer|footnotes|endnotes|comments|diagrams/data|charts/chart)\d*\.xml$", str(p.partname)))]
-    gone = ["".join(e.itertext()) for r in roots for e in r.iter() if _local(e) in GONE]
-    if privacy.scan("\n".join([*gone, *(x for r in roots for x in _lines(r, leave=set()))])) and not privacy.scan("\n".join(x for r in roots for x in _lines(r))):
+    full = [x for r in roots for x in _lines(r, leave=set())]
+    gone = [*("".join(e.itertext()) for r in roots for e in r.iter() if _local(e) in GONE), *full, "\n".join(x for x in full if x[0] == "|")]
+    if any(map(privacy.scan, gone)) and not privacy.scan("\n".join(x for r in roots for x in _lines(r))):
         raise PatientData("Text that was deleted with Track Changes is still in this file, and it seems to hold patient data. Accept all changes in Word, save, and upload again.", 422)
     if more := _missed("\n".join(out), [x for r in roots for x in _lines(r)]):
         out += ["# Headers, notes, text boxes and diagrams", *more]
@@ -257,19 +287,31 @@ def _pptx(data: bytes, notes: list[str]) -> str:
     return "\n\n".join(out)
 
 
+def _page_headers(z: zipfile.ZipFile, name: str) -> list[str]:
+    """What prints at the top and bottom of each page. Read in blocks, because a sheet can unpack to hundreds of megabytes."""
+    found, tail = {}, b""
+    with z.open(name) as f:
+        while block := f.read(1 << 20):
+            tail += block
+            for x in re.findall(rb"<(?:odd|even|first)(?:Header|Footer)>([^<]*)</", tail):
+                found[re.sub(r'&(?:"[^"]*"|K[0-9A-Fa-f]{6}|\d+|[A-Z])', "\n", html.unescape(x.decode("utf-8", "replace"))).replace("&&", "&")] = 1        # &L, &14: layout, not text
+            tail = tail[-8192:]
+    return list(found)
+
+
 def _xlsx(data: bytes, notes: list[str]) -> str:
     from docx.oxml import parse_xml
     from openpyxl import load_workbook
 
-    out = [f"# Sheet {ws.title}\n" + "\n".join(" | ".join("" if v is None else _cell(str(v)) for v in row) for row in ws.iter_rows(values_only=True))
+    out = [f"# Sheet {ws.title}\n" + "\n".join(_line(["" if v is None else _cell(str(v)) for v in row]) for row in ws.iter_rows(values_only=True))
            for ws in load_workbook(io.BytesIO(data), read_only=True, data_only=True).worksheets]
     side = []
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for n in z.namelist():
             if re.match(r"xl/(comments|threadedComments|drawings|diagrams/data|charts/chart)/?[^/]*\.xml$", n):
                 side += _lines(parse_xml(z.read(n)))
-            elif re.match(r"xl/worksheets/[^/]+\.xml$", n):  # what prints at the top and bottom of each page
-                side += [html.unescape(x.decode("utf-8", "replace")) for x in re.findall(rb"<(?:odd|even|first)(?:Header|Footer)>(.*?)</", z.read(n), re.S)]
+            elif re.match(r"xl/worksheets/[^/]+\.xml$", n):
+                side += _page_headers(z, n)
         if n := sum(x.startswith("xl/media/") for x in z.namelist()):
             notes.append(f"{n} {'picture' if n == 1 else 'pictures'} in the file")
     if more := _missed("", side):
@@ -281,7 +323,7 @@ def _csv(text: str) -> str:
     """One line per row, also when a cell holds line breaks."""
     first = text.split("\n", 1)[0]
     try:
-        return "\n".join(" | ".join(map(_cell, r)) for r in csv.reader(io.StringIO(text), delimiter=max(",;\t|", key=first.count)))
+        return "\n".join(_line([_cell(c) for c in r]) for r in csv.reader(io.StringIO(text), strict=True, delimiter=max(",;\t|", key=first.count)))
     except csv.Error:
         return text
 
@@ -335,7 +377,7 @@ def ingest(name: str, data: bytes, doc_id: str, version: str, by: str, origin: s
     key = f"documents/{doc_id}/v{version}/{sha[:12]}{Path(name).suffix.lower()}"
     unread: list[str] = []
     text = to_markdown(name, data, unread)
-    found = privacy.scan(text)
+    found = privacy.scan(text) or (privacy.scan(data.decode("utf-8", "replace")) if name.lower().endswith(".csv") else [])       # a stray quote can hide rows
     if found:
         raise PatientData(f"This document seems to hold patient or personal data ({', '.join(found)}). Remove it and upload again.", 422)
     shared().put(key, data)

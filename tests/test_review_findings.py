@@ -182,6 +182,31 @@ def test_links_that_are_live_but_not_saved_are_finished_by_a_retry(as_, live, mo
     assert "70553" in mapping("service_codes.tsv") and rules.for_code("70553")
 
 
+def test_links_waiting_to_be_saved_survive_the_next_release(as_, live, facts_v3, monkeypatch):
+    cid = as_("ann@x.co").post("/api/procedures", json={"fact": STEP, "codes": ["70553"]}).json()["change"]
+    real = gov._merge_links
+    monkeypatch.setattr(gov, "_merge_links", lambda c, by: (_ for _ in ()).throw(OSError("bucket")))
+    both(as_, cid)
+    monkeypatch.setattr(gov, "_merge_links", real)
+    assert vote(as_("bob@x.co"), draft(facts_v3, "4")).json()["status"] == "published"
+    assert rules.for_code("70553") and as_("bob@x.co").get(f"/api/changes/{cid}").json()["status"] == "published"
+
+
+def test_a_store_that_is_down_is_recorded_and_can_be_finished_later(as_, live, monkeypatch):
+    cid = as_("vic@x.co").post("/api/amend", json={"fact": STEP, "reason": "memo", "requires_auth": False}).json()["change"]
+    vote(as_("bob@x.co"), cid)
+    with db.session() as s:
+        s.get(db.Change, cid).status = "publishing"
+    real = release.load
+    monkeypatch.setattr(release, "load", lambda: (_ for _ in ()).throw(OSError("bucket")))
+    with pytest.raises(gov.Refused, match="does not answer"):
+        gov.publish(cid)
+    monkeypatch.setattr(release, "load", real)
+    with db.session() as s:
+        assert "does not answer" in s.get(db.Change, cid).error
+    assert gov.publish(cid)["status"] == "published"
+
+
 def test_publishing_twice_at_once_publishes_once(as_, live):
     from concurrent.futures import ThreadPoolExecutor
 
@@ -341,7 +366,7 @@ def test_no_text_field_stores_patient_data(as_, live, facts_v3):
     "| Name | Member ID |\n|---|---|\n| x | ABC123456 |", "member_id,dob,plan\nABC123456,1960-01-02,gold", "Name\tMRN\nx\t0012345", "a;SSN\nb;123456789",
     "# Sheet 1\nPlan | Date of birth\ngold | 1960-01-02 00:00:00", "**Patient number:** 99887766", "DOB: 1/2/60", "Patient DOB,x\n01/02/1960,1", "Plan | Member SSN\ngold | 123456789",
     "Member ID Number | x\nABC123456 | y", "Date of Birth (DOB) | x\n01/02/1960 | y", "a,patient_mrn\nb,0012345", "MRN: 72148",
-    "Member ID | Notes\nABC123456 | Member ID verified\nDEF123456 | ok", "MRN | 12345", "MRN_12345", "Name | MRN\nx | 12345"])
+    "Member ID | Notes\nABC123456 | Member ID verified\nDEF123456 | ok", "MRN | 12345", "MRN_12345", "Name | MRN\nx | 12345", "Name | Hospital MRN\nx | 12345", "Name | Aetna Member ID\nx | W123456"])
 def test_patient_data_in_common_forms(text):
     assert privacy.scan(text)
 
@@ -349,7 +374,7 @@ def test_patient_data_in_common_forms(text):
 @pytest.mark.parametrize("text", [
     "Check the member ID, then CPT 72148.", "Enter the subscriber ID, 2026-11-30 at the latest.", "Field | Type\nMember ID | text\nPlan | number", "Member ID, plan, date\nmust match, always, 2026-01-01",
     "Code | Meaning\n197 | No authorization", "Social Security number is required", "Limit applies from 1 February 2026", "Call 5551234567 for help",
-    "Enter the MRN, CPT-72148", "Member ID, HCPCS-J1885", "MRN | 10-digit number", "Codes needing an MRN | Note\n72148 | x"])
+    "Enter the MRN, CPT-72148", "Member ID, HCPCS-J1885", "MRN | 10-digit number", "Codes needing an MRN | Note\n72148 | x", "Name, DOB, MRN, 72148"])
 def test_policy_text_is_not_mistaken_for_patient_data(text):
     assert not privacy.scan(text)
 
@@ -402,12 +427,15 @@ def test_wiki_tables_keep_their_rows():
 
 
 @pytest.mark.parametrize("page, want", [
-    ("<table><tr><th>Member ID</th><th>x</th></tr><tr><td>ABC<span>123456</span></td><td>721<b>48</b></td></tr></table>", "Member ID | x\nABC123456 | 72148"),
-    ("<table><tr><td>x<td>y</table><h1>Filing</h1><p>One</p>", "x | y\n\n# Filing\n\nOne"),
+    ("<table><tr><th>Member ID</th><th>x</th></tr><tr><td>ABC<span>123456</span></td><td>721<b>48</b></td></tr></table>", "| Member ID | x\n| ABC123456 | 72148"),
+    ("<table><tr><td>x<td>y</table><h1>Filing</h1><p>One</p>", "| x | y\n\n# Filing\n\nOne"),
     ("<table><tr><td><h1>Filing</h1><p>One</p><h2>Two</h2><p>x</p></td></tr></table>", "# Filing\n\nOne\n\n## Two\n\nx"),
-    ("<table><tr><td><div>CPT 72148</div>Requires auth</td><td>b</td></tr></table>", "CPT 72148 Requires auth | b"),
-    ("<table><tr><td>a</td><td><table><tr><th>Member ID</th><th>n</th></tr><tr><td>ABC123456</td><td>1</td></tr></table></td></tr></table>", "a\nMember ID | n\nABC123456 | 1"),
-    ("<p>a</p><table><tr><td>open", "a\nopen"), ("<tr><td>no table</td></tr><p>b</p>", "no table\nb")])
+    ("<table><tr><td><div>CPT 72148</div>Requires auth</td><td>b</td></tr></table>", "| CPT 72148 Requires auth | b"),
+    ("<table><tr><td>a</td><td><table><tr><th>Member ID</th><th>n</th></tr><tr><td>ABC123456</td><td>1</td></tr></table></td></tr></table>", "| a |\n| Member ID | n\n| ABC123456 | 1"),
+    ("<p>a</p><table><tr><td>open", "a\nopen"),
+    ("<table><tr><th>Name</th><th>Member ID</th></tr><tr><td colspan=2>Group A</td></tr><tr><td>x</td><td>ABC123456</td></tr></table>", "| Name | Member ID\n| Group A |\n| x | ABC123456"),
+    ("<table><tr><th colspan=2>Name</th><th>MRN</th></tr><tr><td rowspan=2>x</td><td>y</td><td>1</td></tr><tr><td>z</td><td>2</td></tr></table>", "| Name |  | MRN\n| x | y | 1\n| x | z | 2"),
+    ("<table><tr><td>90<hr>120</td><td>7<sup>1</sup></td></tr></table>", "| 90 120 | 7 1"), ("<tr><td>no table</td></tr><p>b</p>", "no table\nb")])
 def test_html_tables(page, want):
     assert "\n".join(x for x in sources.html_to_markdown(page).splitlines() if x) == "\n".join(x for x in want.splitlines() if x)
 
@@ -434,7 +462,7 @@ def test_identifiers_in_office_tables_with_line_breaks():
             box[0].append(t._tbl)
     for move in (False, True):
         text = word(lambda d: table(d, move))
-        assert "Name |  | Member ID\nx y | z | ABC123456" in text and text.count("ABC123456") == 1 and privacy.scan(text)
+        assert "| Name |  | Member ID\n| x y | z | ABC123456" in text and text.count("ABC123456") == 1 and privacy.scan(text)
 
     def deleted(d):
         w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
@@ -442,13 +470,27 @@ def test_identifiers_in_office_tables_with_line_breaks():
     with pytest.raises(sources.PatientData, match="Track Changes"):
         word(deleted)
 
+    def harmless(d):
+        w = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+        d.add_paragraph("72148 needs prior authorization")
+        d.add_paragraph("Fine")._p.append(parse_xml(f'<w:del {w} w:id="1" w:author="a"><w:r><w:delText> MRN</w:delText></w:r></w:del>'))
+
+    def nested(d):
+        t = d.add_table(3, 2)
+        for c, x in zip(t._cells, ("Name", "Member ID", "x", "", "y", "ABC123456")):
+            c.text = x
+        t.cell(1, 1).add_table(1, 1).cell(0, 0).text = "note"
+    assert privacy.scan(word(nested))
+
     b, f = Workbook(), io.BytesIO()
     for row in (("Name", "Member ID"), ("x\ny", "ABC123456")):
         b.active.append(row)
     b.active.oddHeader.center.text = "HEADER-1"
+    b.active.oddFooter.left.text = "MRN: 0012345"
     b.save(f)
     text = sources.to_markdown("a.xlsx", f.getvalue())
-    assert privacy.scan(text) and "HEADER-1" in text
+    assert privacy.scan(text) == ["medical record number", "member ID"] and "HEADER-1" in text
+    assert not privacy.scan(word(harmless))
     assert privacy.scan(sources.to_markdown("a.csv", b'Name,Member ID\n"x\ny",ABC123456\n'))
 
     from pptx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -460,6 +502,16 @@ def test_identifiers_in_office_tables_with_line_breaks():
     s.part.relate_to(Part(PackURI("/ppt/comments/comment1.xml"), "application/xml", p.part.package, x), RT.COMMENTS)
     p.save(f)
     assert privacy.scan(sources.to_markdown("a.pptx", f.getvalue()))
+
+
+def test_numbered_rows_are_not_headings():
+    page = "<table><tr><th>#</th><th>Rule</th></tr><tr><td>#1</td><td>MRI needs authorization</td></tr></table>"
+    assert "MRI needs authorization" in "".join(p["text"] for p in sources.sections(sources.html_to_markdown(page)))
+
+
+def test_a_stray_quote_in_a_csv_hides_nothing(as_):
+    with pytest.raises(sources.PatientData):
+        sources.ingest("a.csv", b'Note,Name,MRN\n"open,x,0012345\nb,y,0012346\n', "D", "1", "ann@x.co", "")
 
 
 def test_word_hyphens_and_diagrams():
@@ -689,3 +741,54 @@ def test_the_optimizer_sends_claude_to_anthropic(monkeypatch):
     with pytest.raises(Stop):
         optimize.main("x", "light")
     assert made == [("anthropic/claude-sonnet-5-6", {})]
+
+
+def test_an_identifier_is_found_in_any_table_shape():
+    """Random tables with merged cells, line breaks, subheadings and inner tables, in every format we read."""
+    import csv
+    import random
+
+    import docx
+    from openpyxl import Workbook
+
+    rnd = random.Random(7)
+    words = ["x", "a\nb", "Group | A", "#1", "", "see 72148", "12 days", 'say "hi"', "a, b; c"]
+    kinds = [("Member ID", "ABC123456"), ("Patient DOB", "01/02/1960"), ("Hospital MRN", "0012345"), ("SSN", "123456789")]
+    for n in range(60):
+        wide, high, (head, value) = rnd.randint(2, 5), rnd.randint(1, 5), rnd.choice(kinds)
+        col, row = rnd.randrange(wide), rnd.randint(1, high)
+        grid = [[rnd.choice(words) for _ in range(wide)] for _ in range(high + 1)]
+        grid[0] = [f"H{i}" for i in range(wide)]
+        grid[0][col], grid[row][col] = head, value
+
+        page = "<table>"
+        for r, cells in enumerate(grid):
+            page += "<tr>"
+            c = 0
+            while c < wide:
+                span = 2 if c + 1 < wide and col not in (c, c + 1) and rnd.random() < .3 else 1
+                inner = "<table><tr><td>n</td></tr></table>" if (r, c) != (0, col) and c != col and rnd.random() < .2 else ""
+                page += f"<td colspan={span}><p>" + cells[c].replace("\n", "</p><p>") + f"</p>{inner}</td>"
+                c += span
+            page += "</tr>"
+            if r and rnd.random() < .2:
+                page += f"<tr><td colspan={wide}>Group</td></tr>"
+        assert privacy.scan(sources.html_to_markdown(page + "</table>")), page
+
+        d, f = docx.Document(), io.BytesIO()
+        t = d.add_table(high + 1, wide)
+        for c, x in zip(t._cells, [x for cells in grid for x in cells]):
+            c.text = x
+        if col > 1:
+            t.cell(0, 0).merge(t.cell(0, 1))
+        t.cell(high, wide - 1 if col < wide - 1 else 0).add_table(1, 1).cell(0, 0).text = "n"
+        d.save(f)
+        assert privacy.scan(sources.to_markdown("a.docx", f.getvalue())), grid
+
+        b, f, out = Workbook(), io.BytesIO(), io.StringIO()
+        for cells in grid:
+            b.active.append(cells)
+        b.save(f)
+        assert privacy.scan(sources.to_markdown("a.xlsx", f.getvalue())), grid
+        csv.writer(out, delimiter=rnd.choice(",;\t")).writerows(grid)
+        assert privacy.scan(sources.to_markdown("a.csv", out.getvalue().encode())), out.getvalue()

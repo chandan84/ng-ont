@@ -370,11 +370,11 @@ def _publish(change_id: int) -> tuple[dict, Change | None, str]:
     def change(store):
         live = live_graph(store, c.doc_id)
         if c.kind == "links":                               # the shared file changes only after this worked, so a failed change leaves nothing behind
-            store.add(Quad(LINKS, NamedNode(NGONT + "contentSha"), Literal(sha), NamedNode(settings.registry)))
+            store.add(Quad(LINKS, NamedNode(NGONT + "contentSha"), Literal(f"{c.id}:{sha}"), NamedNode(settings.registry)))
             return {"links_to_review": relink.apply(store, {c.payload["file"]: _with_new_rows(c, by)})}
         if _went_live(store, c, sha):
             pass                                            # keep the first approval date, because filing limits end on it
-        elif (live.value if live else "") != c.base or _sha_of(store, live) != c.payload.get("base_sha", ""):
+        elif (live.value if live else "") != c.base or c.payload.get("base_sha", now_live := _sha_of(store, live)) != now_live:
             raise Refused("Another version went live after this change was made. Submit it again.")
         elif c.kind == "retire":
             release.retire(store, c.doc_id, by, when)
@@ -387,6 +387,7 @@ def _publish(change_id: int) -> tuple[dict, Change | None, str]:
         return {"links_to_review": relink.apply(store)}
 
     try:
+        _finish_links(change_id)
         result = release.update(change)
         if c.kind == "links":
             _merge_links(c, by)
@@ -394,8 +395,16 @@ def _publish(change_id: int) -> tuple[dict, Change | None, str]:
         known = isinstance(e, (Refused, release.OutOfDate, ValueError, Conflict))
         if not known:
             log.exception("publish change %s", change_id)
-        if _went_live(release.load()[0], c, sha):           # only the rest is missing: it stays "publishing", and "Try to publish again" finishes it
-            raise Refused("The change is live, but it could not be recorded. Try to publish it again.", 503) from e
+        try:
+            live = _went_live(release.load()[0], c, sha)
+        except Exception:
+            live = None                                     # the store does not answer, so nobody knows
+        if live is not False:                               # it stays "publishing", and "Try to publish again" finishes it or marks it failed
+            why = "The change is live, but it could not be recorded. Try to publish it again." if live else "The store does not answer. Try to publish it again later."
+            with session() as s:
+                s.get(Change, change_id).error = why
+                audit(s, "system", "change.unfinished", f"change:{change_id}", error=why)
+            raise Refused(why, 503) from e
         why = str(e) if known else f"{type(e).__name__}. The server log has the details."
         with session() as s:
             row = s.get(Change, change_id)
@@ -407,6 +416,17 @@ def _publish(change_id: int) -> tuple[dict, Change | None, str]:
         row.status, row.release, row.error, row.closed_at = "published", result["release"], "", when
         audit(s, "system", "change.published", f"change:{change_id}", release=result["release"], approved_by=by, content=content_sha(c))
     return {"status": "published", **result}, c, by
+
+
+def _finish_links(but: int) -> None:
+    """Links that are live but not yet in the shared file would vanish with the next release, so save those first."""
+    with session() as s:
+        open_ = [c for c in s.scalars(select(Change).where(Change.tenant == TENANT, Change.kind == "links", Change.status == "publishing", Change.id != but))]
+    if open_:
+        store, _ = release.load()
+        for c in open_:
+            if _went_live(store, c, content_sha(c)):
+                _publish(c.id)
 
 
 LINKS = NamedNode(settings.graph_base + "mappings")
@@ -423,7 +443,7 @@ def _sha_of(store, g: NamedNode | None) -> str:
 
 def _went_live(store, c: Change, sha: str) -> bool:
     if c.kind == "links":
-        return any(store.quads_for_pattern(LINKS, NamedNode(NGONT + "contentSha"), Literal(sha), NamedNode(settings.registry)))
+        return any(store.quads_for_pattern(LINKS, NamedNode(NGONT + "contentSha"), Literal(f"{c.id}:{sha}"), NamedNode(settings.registry)))
     live = live_graph(store, c.doc_id)
     return _sha_of(store, live) == sha or (c.kind == "retire" and not live and _status(store, c.base) == "retired")
 

@@ -34,6 +34,7 @@ _compiled = {k: re.compile(v, re.I) for k, v in PATTERNS.items()}
 _columns = {k: (re.compile(rf"(?<![a-z]){a}(?![a-z])", re.I), re.compile(b, re.I)) for k, (a, b) in COLUMNS.items()}
 FILLER = re.compile(r"(?:[\W\d_]|(?:patient|member|subscriber|the|a|full|id|identifier|number|no|of|date|birth|dob|mrn|ssn|value|format|s)(?![a-z]))*", re.I)
 CODE = re.compile(r"[A-Z]?\d{4,5}[A-Z]?", re.I)               # the shape of a procedure code
+OF_CODES = re.compile(r"\b(?:codes?|CPT|HCPCS|procedures?|services?)\b", re.I)
 
 
 def _cells(line: str, sep: str) -> list[str]:
@@ -47,7 +48,7 @@ def _cells(line: str, sep: str) -> list[str]:
 def _in_tables(text: str) -> set[str]:
     """A heading such as "Member ID" with values in the rows below it, or with a value in the next cell."""
     found: set[str] = set()
-    heads: dict[str, dict[int, dict[str, bool]]] = {}        # separator -> column -> kind -> is the heading only that label?
+    heads: dict[str, dict[int, dict[str, bool]]] = {}        # separator -> column -> kind -> may a code stand here?
     for line in text.splitlines():
         for sep in "|\t,;":
             if sep not in line:
@@ -55,15 +56,15 @@ def _in_tables(text: str) -> set[str]:
                     heads.pop(sep, None)                     # the table has ended
                 continue
             cells, known = _cells(line, sep), heads.setdefault(sep, {})
-            labels = {i: {k: bool(FILLER.fullmatch(label.sub("", c))) for k, (label, _) in _columns.items() if label.search(c)} for i, c in enumerate(cells)}
+            labels = {i: {k: label for k, (label, _) in _columns.items() if label.search(c)} for i, c in enumerate(cells)}
             for i, c in enumerate(cells):                    # values first: a row that mentions a label still holds values
-                near = {k: True for k, only in labels.get(i - 1, {}).items() if only}
-                for k, only in [*known.get(i, {}).items(), *near.items()]:
-                    if _columns[k][1].fullmatch(c) and (only or not CODE.fullmatch(c)):
+                near = {k: sep in ",;" for k, label in labels.get(i - 1, {}).items() if FILLER.fullmatch(label.sub("", cells[i - 1]))}
+                for k, codes in [*known.get(i, {}).items(), *near.items()]:
+                    if _columns[k][1].fullmatch(c) and not (codes and CODE.fullmatch(c)):
                         found.add(k)
             for i, kinds in labels.items():
-                for k, only in kinds.items():
-                    known.setdefault(i, {})[k] = only or known.get(i, {}).get(k, False)
+                for k in kinds:
+                    known.setdefault(i, {})[k] = bool(OF_CODES.search(cells[i])) and known.get(i, {}).get(k, True)
     return found
 
 
